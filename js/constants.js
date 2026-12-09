@@ -46,6 +46,7 @@ export const BELTS = {
 // Damage rules.
 export const MAX_DAMAGE = 10;     // this much damage destroys a robot
 export const RESPAWN_DAMAGE = 2;  // rebuilt robots start with this much
+export const STARTING_LIVES = 3;  // destroyed this many times = out of the game
 
 // Size of one board square, in canvas pixels.
 export const TILE_SIZE = 50;
@@ -55,6 +56,12 @@ export const REGISTER_COUNT = 5;
 
 // How many cards are dealt each round (before damage is counted).
 export const HAND_SIZE = 9;
+
+// Registers start locking once damage reaches this. At 5 damage register 5
+// locks, at 6 registers 4-5 lock, ... at 9 all five are locked.
+// (A `const` can only be used after the line that creates it, which is why
+// this sits below HAND_SIZE and REGISTER_COUNT.)
+export const LOCK_DAMAGE = HAND_SIZE - REGISTER_COUNT + 1;
 
 // The kinds of program card. Each card in the deck has one of these types
 // plus its own priority number.

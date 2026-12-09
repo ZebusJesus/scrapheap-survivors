@@ -69,18 +69,18 @@ export class ProgramUI {
     this.render();
   }
 
-  // Give a register's card back to the hand.
+  // Give a register's card back to the hand. Locked registers can't change.
   unplace(slot) {
-    if (!this.enabled) return;
+    if (!this.enabled || this.robot.isLocked(slot)) return;
     this.robot.registers[slot] = null;
     this.render();
   }
 
-  // Remove the card from the last filled register.
+  // Remove the card from the last filled, unlocked register.
   undo() {
     const regs = this.robot.registers;
     for (let i = regs.length - 1; i >= 0; i--) {
-      if (regs[i]) {
+      if (regs[i] && !this.robot.isLocked(i)) {
         this.unplace(i);
         return;
       }
@@ -89,7 +89,9 @@ export class ProgramUI {
 
   clear() {
     if (!this.enabled) return;
-    this.robot.registers.fill(null);
+    this.robot.registers.forEach((_, i) => {
+      if (!this.robot.isLocked(i)) this.robot.registers[i] = null;
+    });
     this.render();
   }
 
@@ -100,13 +102,18 @@ export class ProgramUI {
     // Registers
     this.registersEl.replaceChildren(
       ...robot.registers.map((card, i) => {
+        const locked = robot.isLocked(i);
         const slot = document.createElement("li");
-        slot.className = "slot" + (i === this.activeRegister ? " active" : "");
-        slot.innerHTML = `<span class="slot-number">${i + 1}</span>`;
+        slot.className = "slot" +
+          (i === this.activeRegister ? " active" : "") +
+          (locked ? " locked" : "");
+        slot.innerHTML = `<span class="slot-number">${i + 1}${locked ? " 🔒" : ""}</span>`;
         if (card) {
           const el = makeCard(card);
-          el.disabled = !this.enabled;
-          el.title = "Click to return this card to your hand";
+          el.disabled = !this.enabled || locked;
+          el.title = locked
+            ? "Locked by damage: this card stays until you repair"
+            : "Click to return this card to your hand";
           el.addEventListener("click", () => this.unplace(i));
           slot.append(el);
         }

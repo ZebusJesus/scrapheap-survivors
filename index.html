@@ -9,13 +9,24 @@
 <body>
   <header>
     <h1>Gearbot Gauntlet</h1>
-    <p class="subtitle">Milestone 4: conveyor belts, gears and lasers</p>
+    <p class="subtitle">Milestone 5: locked registers, lives, and winning</p>
   </header>
 
   <main>
     <section class="play-area">
-      <!-- The whole board is drawn with JavaScript onto this canvas. -->
-      <canvas id="board" width="600" height="600"></canvas>
+      <div class="board-wrap">
+        <!-- The whole board is drawn with JavaScript onto this canvas. -->
+        <canvas id="board" width="600" height="600"></canvas>
+
+        <!-- Shown on top of the board when the game ends. -->
+        <div id="game-over" class="game-over" hidden>
+          <div class="game-over-box">
+            <h2 id="game-over-title"></h2>
+            <p id="game-over-text"></p>
+            <button id="play-again" type="button" class="primary">Play again</button>
+          </div>
+        </div>
+      </div>
 
       <section class="program">
         <div class="program-header">
@@ -40,8 +51,10 @@
         <strong>Run program</strong>. Reach the checkpoints 1, 2, 3 in order.
         Higher-priority cards go first, and moving into a robot pushes it.
         After every register, belts carry robots (gold express belts twice),
-        gears turn them, and lasers fire. Damage means fewer cards;
-        10 damage destroys your robot.
+        gears turn them, and lasers fire. Damage means fewer cards, and
+        from 5 damage your last registers <strong>lock</strong> with their
+        old cards. Ending a round on a checkpoint repairs 1 damage.
+        10 damage, a pit or the edge costs a life; you have 3.
       </p>
       <ul class="keys">
         <li><kbd>1</kbd>–<kbd>9</kbd> Pick a card</li>

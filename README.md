@@ -49,6 +49,14 @@ After all robots have played a register, the factory floor acts, in this order:
 
 Each point of damage means one fewer card next round, and 10 damage destroys the robot. Rebuilt robots start with 2 damage.
 
+**Locked registers.** From 5 damage your last registers lock: at 5 damage register 5 locks, at 6 damage registers 4–5, and so on up to 9 damage, when all five are locked. A locked register keeps last round's card and you can't change it, so a bad card can haunt you. Ending a round on any checkpoint repairs 1 damage.
+
+**Lives.** Every robot has 3 lives. Each time it's destroyed (10 damage, a pit or the board edge) it loses one, and with none left it's out of the game.
+
+**Where you're rebuilt.** Fall into a **pit** and you go all the way **back to your starting square**. Your checkpoint progress is kept, but you have to drive back. Any other destruction (the board edge, 10 damage) rebuilds you at the last checkpoint you reached. If that square is taken, you're placed on the nearest free square.
+
+**Winning.** Touch the last checkpoint first, or be the last robot still in the game. Run out of lives, or let a bot finish first, and you lose.
+
 ### Ideas worth noticing
 
 - **Directions are numbers 0–3.** Turning becomes arithmetic: `(dir + 1) % 4` turns right. The `DX`/`DY` arrays convert a direction into a step on the grid.
@@ -62,6 +70,9 @@ Each point of damage means one fewer card next round, and 10 damage destroys the
 - **Respawning searches in rings.** If your spawn square is taken, `respawnRobot` tries every square 1 step away, then 2, and so on (Manhattan distance), and picks the first free, safe one.
 - **Belts move everyone at once.** `runConveyors` first *plans* every robot's move, then cancels the ones that clash (two robots aiming at one square, a head-on swap, or a robot in the way that isn't moving), and repeats until nothing changes. Only then does anyone move. Cancelled moves are collected and removed together, so both robots in a clash are stopped, not just the first one checked.
 - **Lasers are traced, then applied.** Every beam is followed square by square (`traceBeam`) before any damage is dealt, so all lasers fire "at the same time". The beam data goes to the renderer, which flashes it briefly.
+- **The numbers line up.** You're dealt `9 − damage` cards and `damage − 4` registers are locked, so from 5 damage the cards you're dealt always exactly fill the unlocked registers. Both are computed from `damage` (`handSize`, `lockedCount` in `robot.js`) rather than stored, so they can never get out of step.
+- **One object holds a whole game.** Everything that changes during play lives in the `game` object in `main.js`. "Play again" just builds a new one. It's also exposed as `window.game`: press F12, open the Console, and try `game.player.damage = 6` to experiment.
+- **`const` order matters.** `LOCK_DAMAGE` in `constants.js` is calculated from `HAND_SIZE`, so it must come *after* it in the file. Using a `const` before its line throws `Cannot access ... before initialization`.
 - **Card data isn't copied onto every card.** Each card is just `{ id, type, priority }`. Its label, icon and movement come from `CARD_TYPES`, so changing a card type in one place changes every copy.
 
 ## Roadmap
@@ -70,7 +81,7 @@ Each point of damage means one fewer card next round, and 10 damage destroys the
 2. ✅ Cards and deck: deal 9 cards, program 5 registers, run the program with animation
 3. ✅ Multiple robots: card priority, pushing, destruction
 4. ✅ Board elements: conveyor belts (normal and express), gears, lasers, damage
-5. ⬜ Respawning, locked registers, lives, a win screen
+5. ✅ Respawning, locked registers, lives, a win screen
 6. ⬜ AI opponents, a game log, polish
 
 ## Try this yourself
@@ -83,3 +94,5 @@ Each point of damage means one fewer card next round, and 10 damage destroys the
 - Change `ROBOT_SETUP` in `main.js` to play against 1 or 2 bots instead of 3.
 - Design your own belt loop in `levels.js`: a ring of belts that carries robots round and round.
 - Add a "double laser" that deals 2 damage. (Hint: give lasers in `levels.js` a `damage` value and use it in `fireLasers`.)
+- Add a repair-station tile (say `+`) that repairs 2 damage instead of 1. Look at the repair step in `endOfRound`.
+- Keep a best score: save the fewest rounds you've won in with `localStorage`, and show it on the win screen.

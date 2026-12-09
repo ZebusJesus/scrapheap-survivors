@@ -48,7 +48,14 @@ canvas {
   min-height: 320px;
   width: auto;
   height: auto;
-  align-self: flex-start;
+}
+
+.robots li.out { opacity: 0.45; }
+
+.robots .lives {
+  font-size: 0.75rem;
+  margin-left: 6px;
+  letter-spacing: 1px;
 }
 
 .panel {
@@ -146,6 +153,49 @@ kbd {
   color: var(--muted);
 }
 
+/* ---------- Game over overlay ---------- */
+
+.board-wrap {
+  position: relative;
+  align-self: flex-start;
+}
+
+.board-wrap canvas { display: block; }
+
+.game-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 16, 0.7);
+  border-radius: 6px;
+}
+
+/* The hidden attribute must win over display: flex above. */
+.game-over[hidden] { display: none; }
+
+.game-over-box {
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  padding: 20px 32px;
+  text-align: center;
+  max-width: 80%;
+}
+
+.game-over-box h2 {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 1.6rem;
+}
+
+.game-over-box p {
+  margin: 0 0 16px;
+  color: var(--text);
+  line-height: 1.4;
+}
+
 /* ---------- Program area: registers + hand ---------- */
 
 .play-area {
@@ -230,6 +280,14 @@ button.primary:hover:not(:disabled) { background: #f7bb5c; }
   font-size: 0.75rem;
   color: var(--muted);
 }
+
+.slot.locked {
+  border-style: solid;
+  border-color: #e04848;
+  background: rgba(224, 72, 72, 0.12);
+}
+
+.slot.locked .card:disabled { opacity: 0.85; cursor: not-allowed; }
 
 .slot.active {
   border-color: var(--accent);

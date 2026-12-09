@@ -1,5 +1,6 @@
 import {
-  DX, DY, REGISTER_COUNT, HAND_SIZE, RESPAWN_DAMAGE, turnLeft, turnRight, uTurn,
+  DX, DY, REGISTER_COUNT, HAND_SIZE, RESPAWN_DAMAGE, STARTING_LIVES, LOCK_DAMAGE,
+  turnLeft, turnRight, uTurn,
 } from "./constants.js";
 
 // A Robot stores its own state. Rules that involve the board
@@ -12,31 +13,61 @@ export class Robot {
     this.y = y;
     this.dir = dir;
 
-    // Where the robot comes back to after being destroyed.
+    // Where the robot started the game. Falling into a pit sends it back here.
+    this.start = { x, y, dir };
+
+    // Where the robot comes back to after being destroyed any other way.
+    // This moves to each checkpoint as the robot reaches it.
     this.spawn = { x, y, dir };
+
+    // How the robot was last destroyed: "pit", "edge" or "laser".
+    this.destroyedBy = null;
 
     this.nextCheckpoint = 1;
     this.destroyed = false;
     this.damage = 0;
+    this.lives = STARTING_LIVES;
+    this.out = false; // true once all lives are used up
 
     // Cards dealt this round, and the cards programmed into each register.
     this.hand = [];
     this.registers = new Array(REGISTER_COUNT).fill(null);
   }
 
+  destroy(cause) {
+    this.destroyed = true;
+    this.destroyedBy = cause;
+  }
+
+  // Where this robot will be rebuilt: back at the very start after a pit,
+  // otherwise at the last checkpoint it reached.
+  get respawnPoint() {
+    return this.destroyedBy === "pit" ? this.start : this.spawn;
+  }
+
   respawn() {
-    this.x = this.spawn.x;
-    this.y = this.spawn.y;
-    this.dir = this.spawn.dir;
+    const point = this.respawnPoint;
+    this.x = point.x;
+    this.y = point.y;
+    this.dir = point.dir;
     this.destroyed = false;
+    this.destroyedBy = null;
     this.damage = RESPAWN_DAMAGE;
   }
 
   // Each point of damage means one fewer card dealt.
-  // (Never fewer than the number of registers, for now. Milestone 5 adds
-  // "locked" registers, which is what really happens at high damage.)
   get handSize() {
-    return Math.max(REGISTER_COUNT, HAND_SIZE - this.damage);
+    return Math.max(0, HAND_SIZE - this.damage);
+  }
+
+  // How many registers are locked, counting back from the last one.
+  // A locked register keeps its card from last round and can't be changed.
+  get lockedCount() {
+    return Math.min(REGISTER_COUNT, Math.max(0, this.damage - LOCK_DAMAGE + 1));
+  }
+
+  isLocked(register) {
+    return register >= REGISTER_COUNT - this.lockedCount;
   }
 
   get programIsFull() {
@@ -83,10 +114,10 @@ export function moveOneSquare(mover, dir, board, robots) {
     robot.x += DX[dir];
     robot.y += DY[dir];
     if (!board.isOnBoard(robot.x, robot.y)) {
-      robot.destroyed = true;
+      robot.destroy("edge");
       messages.push(`${robot.name} goes off the edge of the board!`);
     } else if (board.isPit(robot.x, robot.y)) {
-      robot.destroyed = true;
+      robot.destroy("pit");
       messages.push(`${robot.name} falls into a pit!`);
     }
   }
@@ -97,11 +128,13 @@ function names(robots) {
   return robots.map((r) => r.name).join(" and ");
 }
 
-// Bring a destroyed robot back at its spawn point. If another robot is
-// standing there, use the nearest free, safe square instead.
+// Bring a destroyed robot back at its respawn point (its start square after
+// a pit, otherwise its last checkpoint). If another robot is standing
+// there, use the nearest free, safe square instead.
 // Searches outwards in growing "rings" of distance 1, 2, 3...
 export function respawnRobot(robot, board, robots) {
-  const { x: sx, y: sy } = robot.spawn;
+  // Read this BEFORE calling robot.respawn(), which clears destroyedBy.
+  const { x: sx, y: sy } = robot.respawnPoint;
   const isFree = (x, y) =>
     board.isOnBoard(x, y) && !board.isPit(x, y) && !robotAt(robots, x, y);
 

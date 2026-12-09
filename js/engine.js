@@ -80,14 +80,46 @@ function* playCard(robot, board, robots, card) {
   }
 }
 
-// At the end of a round, rebuild every destroyed robot.
-// Returns log messages.
-export function rebuildRobots(game) {
+// Clean up at the end of a round. Returns log messages.
+//   1. Robots standing on a checkpoint repair 1 damage.
+//   2. Destroyed robots lose a life, then are rebuilt (or are out of the game).
+//   3. Cards go back to the deck, EXCEPT cards in locked registers, which
+//      stay put for next round.
+export function endOfRound(game) {
+  const { board, robots, deck } = game;
   const messages = [];
-  for (const robot of game.robots) {
-    if (!robot.destroyed) continue;
-    respawnRobot(robot, game.board, game.robots);
-    messages.push(`${robot.name} is rebuilt at its last checkpoint with ${robot.damage} damage.`);
+
+  for (const robot of robots) {
+    if (!robot.destroyed && robot.damage > 0 && board.checkpointAt(robot.x, robot.y)) {
+      robot.damage--;
+      messages.push(`${robot.name} repairs 1 damage on a checkpoint.`);
+    }
   }
+
+  for (const robot of robots) {
+    if (!robot.destroyed || robot.out) continue;
+    robot.lives--;
+    if (robot.lives <= 0) {
+      robot.out = true;
+      messages.push(`${robot.name} has no lives left and is out of the game!`);
+    } else {
+      const where = robot.destroyedBy === "pit" ? "back at the start" : "at its last checkpoint";
+      respawnRobot(robot, board, robots);
+      const lives = `${robot.lives} ${robot.lives === 1 ? "life" : "lives"} left`;
+      messages.push(`${robot.name} is rebuilt ${where} with ${robot.damage} damage (${lives}).`);
+    }
+  }
+
+  for (const robot of robots) {
+    // Locks depend on damage AFTER repairs and rebuilding.
+    const next = robot.registers.map((card, i) => (!robot.out && robot.isLocked(i) ? card : null));
+    const kept = new Set(next.filter(Boolean));
+    // A Set also removes duplicates: cards in registers are also in the hand.
+    const used = new Set([...robot.hand, ...robot.registers.filter(Boolean)]);
+    deck.discard([...used].filter((card) => !kept.has(card)));
+    robot.hand = [];
+    robot.registers = next;
+  }
+
   return messages;
 }

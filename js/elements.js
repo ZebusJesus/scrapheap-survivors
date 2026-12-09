@@ -69,12 +69,12 @@ function* runConveyors(game, expressOnly) {
     robot.x = plan.x;
     robot.y = plan.y;
     if (!board.isOnBoard(robot.x, robot.y)) {
-      robot.destroyed = true;
+      robot.destroy("edge");
       yield { type: "message", text: `A conveyor carries ${robot.name} off the board!` };
       continue;
     }
     if (board.isPit(robot.x, robot.y)) {
-      robot.destroyed = true;
+      robot.destroy("pit");
       yield { type: "message", text: `A conveyor dumps ${robot.name} into a pit!` };
       continue;
     }
@@ -163,7 +163,7 @@ function* fireLasers(game) {
     robot.damage += damage;
     yield { type: "message", text: `${robot.name} is hit by ${damage} laser${damage > 1 ? "s" : ""} (${robot.damage} damage).` };
     if (robot.damage >= MAX_DAMAGE) {
-      robot.destroyed = true;
+      robot.destroy("laser");
       yield { type: "message", text: `${robot.name} is blasted to pieces!` };
     }
   }
