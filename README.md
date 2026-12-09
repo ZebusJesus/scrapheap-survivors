@@ -16,7 +16,18 @@ node serve.js
 
 Then open http://localhost:8080.
 
-> **Why a server?** The game uses ES modules (`<script type="module">` and `import`). For security reasons, browsers won't load modules from a `file://` path, so double-clicking `index.html` won't work. `serve.js` is a ~50-line static file server with no dependencies.
+> **Why a server?** The game uses ES modules (`<script type="module">` and `import`). For security reasons, browsers won't load modules from a `file://` path, so double-clicking `index.html` won't work. `serve.js` serves the files and also runs online games. It has no dependencies, not even a WebSocket library.
+
+### Playing online
+
+1. One person runs `node serve.js`. It prints the addresses to use, e.g. `on your network: http://192.168.1.20:8080`.
+2. Everyone opens that address. Friends on the same Wi-Fi use the "network" address; on the computer running the server, `localhost` works too.
+3. Pick **🌐 Online**, type a name, and **Create a game**. You get a 4-letter code.
+4. Friends pick **Online**, type the code and **Join**. The creator picks the junkyard and bots, then presses **Start the game**. Bots take any empty seats (up to 4 robots).
+
+Each round you have 2 minutes to program (a bot fills in for you if time runs out) and 20 seconds to decide whether to scrap an upgrade. If your connection drops or you refresh the page, a bot drives your robot until you're back, and the page rejoins automatically. Two tabs in one browser count as two players, which is handy for testing.
+
+To play with friends over the internet, the server has to be somewhere they can reach, such as a hosting service that runs Node (Render, Fly.io, Railway…). It listens on the `PORT` environment variable.
 
 ## How to play
 
@@ -95,7 +106,10 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 |---|---|
 | `index.html` | Page structure: canvas, start/game-over screens, program area, shop, side panel |
 | `css/style.css` | The rusty junkyard look |
-| `js/main.js` | Entry point and round loop: power → shop → deal → program → run → clean up |
+| `js/main.js` | The page: start screen, lobby, and showing whatever the referee says happened |
+| `js/host.js` | `GameHost`, the referee: the round loop (power → shop → deal → program → run → clean up), checking every player request |
+| `js/local.js` | Solo games: runs a `GameHost` right in the browser |
+| `js/online.js` | Online games: the WebSocket connection to the server, with reconnecting |
 | `js/constants.js` | Directions, tiles, belts, damage and power rules, card types |
 | `js/levels.js` | The premade junkyards, map sizes, story and part names, stored as **data** |
 | `js/mapgen.js` | Builds random junkyards and checks they're playable |
@@ -112,7 +126,9 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 | `js/music.js` | A tiny "sound chip" and sequencer that plays the music live with the Web Audio API |
 | `js/song.js` | The soundtrack, written as data: chords, melody, drum patterns |
 | `js/renderer.js` | All canvas drawing and animation. It never changes game state |
-| `serve.js` | Local dev server |
+| `serve.js` | The server: serves the files and accepts WebSocket connections at `/ws` |
+| `server/websocket.js` | A from-scratch WebSocket server: the handshake and reading/writing frames |
+| `server/rooms.js` | Rooms, codes, the lobby, rejoining, and running a `GameHost` for each online game |
 
 ## Ideas worth noticing
 
@@ -120,19 +136,24 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 - **Walls sit on edges, not squares.** A move is blocked if there's junk on *our* side of the edge or on the *neighbour's* side facing back (`Board.isBlocked`).
 - **Rules and drawing are kept apart.** `robot.js`, `board.js`, `engine.js` and `elements.js` know nothing about the canvas, and `renderer.js` only reads state. That split is also what lets the bots run the real rules "in their head" (see below).
 - **Levels are data.** To design a new yard, edit the strings in `levels.js`: `.` dirt, `O` sludge, `1`–`9` parts, `P` charging pad, `^ > v <` belts, `N E S W` express belts, `L R` gears. Lasers, junk walls, starts, parts and the story are separate lists.
-- **The engine is a generator (`function*`).** It works out the rules from top to bottom and `yield`s an event each time something visible happens. `main.js` loops over those events, pausing after each one, so the rules never have to know about timing or animation.
+- **The engine is a generator (`function*`).** It works out the rules from top to bottom and `yield`s an event each time something visible happens. `main.js` loops over those events, pausing after each one, so the rules never have to know about timing or animation. (`host.js` does the looping; `main.js` only animates.)
 - **Random maps: generate, then test.** `mapgen.js` throws down parts, sludge, belts, gears, pads, junk and lasers at random, then runs a breadth-first search from every start. If any part can't be reached, it throws the yard away and tries again. That's far simpler than a generator that's never wrong. The same seed always builds the same yard, so "Random junkyard #4321" can be rebuilt exactly.
 - **Parts are named by counting.** A level only has digits on its map. `Board` counts them and asks `partsFor(count)` for names, so a yard with 5 parts automatically gets five, ending with the Brain Chip.
 - **Bots think by simulating.** `ai.js` copies the bot (`robot.clone()`), runs the *same* `runProgram` engine on the copy with a random program, and scores where the copy ends up. It repeats 8, 40 or 300 times and keeps the best program. Because the rules and the drawing are separate, the engine runs instantly with no animation. A whole round of Hard thinking takes about 10 ms.
 - **Breadth-first search for distances.** To score "how close am I to the next part?", `ai.js` spreads outwards from each part one step at a time, going round junk and (unless hovering) sludge. It's worked out once per part and cached in a `Map`.
-- **A generator can ask a question.** `yield` doesn't only send events out: `const answer = yield { type: "choose" }` pauses the engine until the caller runs `program.next(answer)`. That's how a laser hit asks "scrap an upgrade?" in `fireLasers`. `main.js` steps through the program with `next()` by hand (not `for...of`) so it can pass answers back, and `await`s the popup's Promise while the game waits. Bots imagining programs use `for...of`, which never answers, so in their heads they always take the damage.
+- **A generator can ask a question.** `yield` doesn't only send events out: `const answer = yield { type: "choose" }` pauses the engine until the caller runs `program.next(answer)`. That's how a laser hit asks "scrap an upgrade?" in `fireLasers`. `host.js` steps through the program with `next()` by hand (not `for...of`) so it can pass answers back, and `await`s the player's answer while the game waits. Bots imagining programs use `for...of`, which never answers, so in their heads they always take the damage.
 - **Upgrades are flags, effects live with the rules.** Owning an upgrade just puts its id in `robot.upgrades` (a `Set`). Each rule checks for it where it matters, e.g. `robot.has("hover")` in `fallsIntoPit`. The catalogue in `upgrades.js` lists where each effect lives.
 - **All damage goes through one function.** `damageRobot` in `robot.js` handles Scrap Armour and falling apart, whether the damage came from a laser or a Ram Plate. One place to change, one place to get right.
 - **Seeded randomness for art.** The dirt specks and junk scraps use a *seeded* random generator, so they come out the same every frame instead of flickering. The static floor is painted once onto a hidden canvas and copied each frame (`drawImage`), which is much faster than redrawing it.
 - **Belts are drawn from their neighbours.** A belt square only stores its direction. To draw joined-up belts, `Board.beltFeeds` looks at the four neighbours to see which belts point into it: one from behind means a straight piece, one from the side means a curved bend with a turn arrow (green turns you left, red turns you right, like the gears). The rule in `elements.js` agrees: a belt that carries you onto a belt pointing a different way turns you.
 - **Pushing is a chain; belts move everyone at once.** Both work out the whole move first, then cancel anything blocked, and only then move anyone. "Check everything, then act" avoids half-finished moves.
 - **The numbers line up.** You're dealt `9 − damage` cards and `damage − 4` registers lock, so from 5 damage your cards exactly fill the open registers. Both are *computed* from `damage`, never stored, so they can't get out of step.
-- **One object holds a whole game.** Everything that changes during play lives in `game` in `main.js`, also exposed as `window.game`. Press F12, open the Console, and try `game.player.power = 20` to go shopping.
+- **The referee and the screen are separate.** `GameHost` (`host.js`) owns the real game. The page only ever *asks* ("here's my program", "buy Magnet Boots") and *shows* what the host says happened. Solo games run the host in your browser; online games run the very same host on the server. Because of this split, online multiplayer needed no changes to the rules at all.
+- **Messages are plain JSON.** Everything between page and referee is an object like `{ type: "buy", upgrade: "hover" }`. Robots can't be sent as JSON, so events name robots by seat number instead. Even solo games turn each message into JSON text and back, so if solo works, the online messages work too.
+- **Never trust the client.** Anyone can type into their browser's console, so the server checks everything: programs must use cards from *your* hand, purchases must be on offer and affordable, names are cleaned, huge messages are refused. Each player is only sent their own hand. Try `game.robots[game.you].power = 20` in the console: the shop lights up, but the referee says no.
+- **A WebSocket is an upgraded HTTP request.** The browser asks for `/ws` with `Upgrade: websocket`; the server proves it understands by hashing the browser's key with a fixed string (SHA-1, then base64). After that, the connection carries small "frames" both ways. Frames from the browser are masked (XOR-ed with 4 random bytes), and `websocket.js` undoes that.
+- **Rejoining with a token.** When you join a room the server gives you a secret random token, kept in `sessionStorage`. After a refresh or drop the page sends the room code and token, and the server hands your seat back. Meanwhile your robot isn't paused: a bot plays it.
+- **The game you see is a copy.** `game` in `main.js` (also `window.game`) is the page's copy of what the referee has told it, updated in place so robots glide smoothly between positions.
 - **Music without audio files.** `music.js` builds every sound from simple waves, like an 80s console: pulse waves (made with a `PeriodicWave` from their harmonics) for the tune, a triangle wave for the bass, and filtered white noise for the drums. Each note goes through a gain "envelope" so it fades in and out without clicking.
 - **Look-ahead scheduling.** JavaScript timers are a bit late and wobbly, but the audio clock is exact. So a timer wakes up every 25 ms and books the next 0.15 seconds of notes at their exact audio-clock times. The timer can be late; the notes are always on the beat.
 - **A song is data too.** `song.js` stores the melody as text like `"E5 - - . A5 - G5 -"` and only the chord *names* for each bar. The bass line, arpeggios and drums are generated from the chords, so changing `["Am", "F", "C", "G"]` re-harmonises the whole section.
@@ -147,6 +168,8 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 5. ✅ Locked registers, lives, game-over screens; sludge sends you back to the start
 6. ✅ Scrapheap Survivors: junkyard theme, power points, charging pads, upgrades shop, bot difficulty levels
 7. ✅ Small, medium and large junkyards: six premade maps plus a random map generator; more parts on bigger maps
+8. ✅ Owned-upgrades list, scrapping an upgrade to block a hit, and a chiptune soundtrack
+9. ✅ Online multiplayer: rooms with codes, a lobby, a referee on the server, timers and rejoining
 
 ## Try this yourself
 
@@ -156,8 +179,10 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 - Let players type in a seed number on the start screen, to share random yards with friends.
 - Make the generator build belt *loops*, like the ring in Spin Cycle.
 - Make Hard bots even smarter: in `scoreProgram`, give a bonus for ending next to an opponent they can laser.
-- Change the `DELAYS` in `main.js`, or add a "fast" checkbox.
+- Change the `DELAYS` in `host.js`, or add a "fast" checkbox.
+- Add chat to online games: a new `chat` message in `rooms.js` that gets sent to everyone in the room. (Remember: never trust the client! Limit its length.)
+- Let the room creator change the time limits in the lobby (see `LIMITS` in `rooms.js`).
 - Write your own section in `song.js` (a "C" section with new chords) and add it to `ORDER`. Or change `TEMPO` and hear the difference.
-- Add sound effects: a "zap" when lasers fire or a "clunk" when a robot is pushed. Reuse `tone()` and `noiseHit()` in `music.js` and call them from `runRound` in `main.js`.
+- Add sound effects: a "zap" when lasers fire or a "clunk" when a robot is pushed. Reuse `tone()` and `noiseHit()` in `music.js` and call them from `onEvent` in `main.js`.
 - Make cards draggable into registers (the HTML `draggable` attribute and the `dragstart`/`drop` events).
 - Keep a best score: save the fewest rounds you've won in with `localStorage`, and show it on the win screen.

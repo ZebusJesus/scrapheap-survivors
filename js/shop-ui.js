@@ -1,8 +1,9 @@
 // The Junk Shop panel: this round's three offers, your power points, and the
-// upgrades you already own. Buying happens through buyUpgrade() in
-// upgrades.js. This file only shows things and reacts to clicks.
+// upgrades you already own. This file only shows things and reacts to
+// clicks. Buying is a REQUEST to the game's referee (host.js), which checks
+// it and sends back your new power and upgrades.
 
-import { UPGRADES, buyUpgrade, canBuy } from "./upgrades.js";
+import { UPGRADES, canBuy } from "./upgrades.js";
 
 export class ShopUI {
   constructor({ offersEl, ownedEl, powerEl, onBuy }) {
@@ -25,11 +26,8 @@ export class ShopUI {
   }
 
   buy(id) {
-    if (!this.enabled) return;
-    if (buyUpgrade(this.robot, id)) {
-      this.onBuy(this.robot, id);
-      this.render();
-    }
+    if (!this.enabled || !canBuy(this.robot, id)) return;
+    this.onBuy(this.robot, id);
   }
 
   render() {

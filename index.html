@@ -44,7 +44,37 @@
       <div id="start-screen" class="overlay">
         <div class="overlay-box">
           <h2>Scrapheap Survivors</h2>
+          <!-- Solo: you against three bots. Online: play friends, with bots in any empty seats. -->
+          <div class="mode-tabs" role="tablist">
+            <button id="tab-solo" type="button" role="tab" class="tab">🤖 Solo</button>
+            <button id="tab-online" type="button" role="tab" class="tab">🌐 Online</button>
+          </div>
           <p id="story" class="story"></p>
+
+          <div id="online-panel" hidden>
+            <!-- Not in a room yet: create one, or join a friend's with their code. -->
+            <div id="online-join">
+              <label class="name-field">Your name
+                <input id="player-name" type="text" maxlength="14" autocomplete="nickname" placeholder="Sprocket">
+              </label>
+              <button id="create-btn" type="button" class="primary">Create a game</button>
+              <div class="join-row">
+                <input id="join-code" type="text" maxlength="4" placeholder="CODE" aria-label="Game code" autocomplete="off">
+                <button id="join-btn" type="button">Join a game</button>
+              </div>
+            </div>
+            <!-- In a room: the code to share, and who's here. -->
+            <div id="online-lobby" hidden>
+              <p class="room-code">Game code <strong id="room-code"></strong></p>
+              <p class="map-info">Friends open this page, pick Online, and join with this code. Bots fill any empty seats.</p>
+              <ul id="lobby-players" class="lobby-players"></ul>
+              <button id="leave-btn" type="button">Leave</button>
+            </div>
+            <p id="online-status" class="map-info"></p>
+          </div>
+
+          <!-- Disabled for online guests: only the game's creator picks. -->
+          <fieldset id="game-settings" class="settings-group">
           <fieldset class="choice">
             <legend>How big a junkyard?</legend>
             <div id="size-options" class="size-options"></div>
@@ -61,6 +91,7 @@
             <legend>How clever are the other junkbots?</legend>
             <div id="difficulty-options" class="size-options"></div>
             <p id="difficulty-info" class="map-info"></p>
+          </fieldset>
           </fieldset>
           <button id="start-btn" type="button" class="primary">Start scavenging</button>
         </div>
@@ -92,6 +123,8 @@
       <section class="program box">
         <div class="box-header">
           <h2>Program</h2>
+          <!-- Online: who we're waiting for, and how long is left. -->
+          <span id="program-status" class="program-status"></span>
           <div class="buttons">
             <button id="clear-btn" type="button" disabled>Clear</button>
             <button id="run-btn" type="button" class="primary" disabled>Run program</button>

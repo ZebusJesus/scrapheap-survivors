@@ -179,6 +179,57 @@ canvas {
 
 
 
+/* `hidden` must always win, even over a `display: flex` rule. */
+[hidden] { display: none !important; }
+
+/* Solo / Online tabs at the top of the start screen. */
+.mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.tab { padding: 6px; }
+.tab.active { border-color: var(--accent); background: rgba(240, 162, 58, 0.18); color: var(--text); font-weight: 600; }
+.tab:disabled { opacity: 0.5; }
+
+/* The settings group is only a wrapper, so it can be disabled in one go. */
+.settings-group { border: none; margin: 0; padding: 0; min-width: 0; }
+.settings-group:disabled .size-option span,
+.settings-group:disabled select { cursor: not-allowed; opacity: 0.75; }
+
+/* Online: name, create, join. */
+#online-join { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; text-align: left; }
+.name-field { display: flex; flex-direction: column; gap: 3px; font-size: 0.85rem; color: var(--muted); }
+
+#online-join input {
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid #5a4a3a;
+  background: #2a231d;
+  color: var(--text);
+}
+
+.join-row { display: flex; gap: 6px; }
+#join-code { width: 7ch; text-transform: uppercase; letter-spacing: 0.15em; text-align: center; }
+.join-row button { flex: 1; }
+
+/* The lobby: the code to share and who's in the room. */
+.room-code { margin: 0 0 2px !important; font-size: 0.9rem; color: var(--muted); }
+
+.room-code strong {
+  display: block;
+  font-size: 2rem;
+  letter-spacing: 0.25em;
+  color: var(--accent);
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.lobby-players { list-style: none; margin: 6px 0 8px; padding: 0; text-align: left; font-size: 0.9rem; }
+.lobby-players li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.lobby-players .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #111; }
+.lobby-players .tag { margin-left: auto; font-size: 0.75rem; color: var(--muted); }
+#leave-btn { margin-bottom: 8px; }
+
+/* "Waiting for Rusty… ⏱ 1:30" next to the Program heading. */
+.program-status { font-size: 0.78rem; color: var(--muted); margin: 0 auto 0 10px; }
+
 /* Small / Medium / Large: three buttons in a row, one picked. */
 .size-options {
   display: grid;
