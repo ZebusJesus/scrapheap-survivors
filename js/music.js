@@ -1,0 +1,178 @@
+// Chiptune music, made live in the browser. There are no audio files: every
+// note is synthesised with the Web Audio API, the same way 1980s consoles
+// and home computers did it, using a few simple waves:
+//   lead     a "pulse" wave (a square wave that's on for only 25% of each cycle)
+//   arpeggio a thinner 12.5% pulse, rattling through each chord's notes
+//   bass     a triangle wave
+//   drums    bursts of white noise (snare, hi-hat) and a falling sine (kick)
+//
+// THE SONG IS DATA (see song.js). This file is the "sound chip" plus a
+// SEQUENCER that reads the song one 16th-note step at a time.
+//
+// Timing trick ("look-ahead scheduling"): JavaScript timers are a bit
+// wobbly, but the audio clock is exact. So every 25 ms a timer wakes up and
+// books any notes due in the next ~0.15 seconds at their EXACT audio-clock
+// time. The timer can be late; the notes never are.
+
+import { SONG } from "./song.js";
+
+const LOOK_AHEAD = 0.15; // seconds of music to book in advance
+const TIMER_MS = 25;     // how often the scheduler wakes up
+
+export class ChipTune {
+  constructor() {
+    this.ctx = null;      // the AudioContext, made on the first click
+    this.volume = 0.5;    // 0 to 1
+    this.muted = false;
+    this.step = 0;        // which 16th note of the song plays next
+    this.nextTime = 0;    // when (on the audio clock) it plays
+    this.timer = null;
+  }
+
+  // Browsers only allow sound after the player has clicked or pressed a
+  // key, so main.js calls this from a click/keydown handler.
+  start() {
+    if (!this.ctx) this.setUp();
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    if (this.timer) return;
+    this.nextTime = this.ctx.currentTime + 0.05;
+    this.timer = setInterval(() => this.schedule(), TIMER_MS);
+  }
+
+  setVolume(volume) {
+    this.volume = volume;
+    this.applyVolume();
+  }
+
+  setMuted(muted) {
+    this.muted = muted;
+    this.applyVolume();
+  }
+
+  // --- Behind the scenes ---------------------------------------------------
+
+  setUp() {
+    const ctx = (this.ctx = new AudioContext());
+    // Everything plays into one master volume control.
+    this.master = ctx.createGain();
+    this.master.connect(ctx.destination);
+    this.applyVolume();
+
+    // Pulse waves of different widths sound brighter or thinner. A
+    // PeriodicWave builds one from its harmonics (a Fourier series).
+    this.pulse25 = pulseWave(ctx, 0.25);
+    this.pulse12 = pulseWave(ctx, 0.125);
+
+    // One second of random numbers = white noise, for the drums.
+    const length = ctx.sampleRate;
+    this.noise = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = this.noise.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+  }
+
+  applyVolume() {
+    if (!this.master) return;
+    // Ears hear loudness roughly logarithmically, so squaring the slider
+    // value makes it feel even from quiet to loud.
+    const level = this.muted ? 0 : this.volume * this.volume * 0.6;
+    // Glide to the new level over 50 ms, so there's no click.
+    this.master.gain.setTargetAtTime(level, this.ctx.currentTime, 0.05);
+  }
+
+  // Book every step that falls inside the look-ahead window.
+  schedule() {
+    const now = this.ctx.currentTime;
+    // If the timer was asleep (tab in the background), skip ahead rather
+    // than playing a pile of missed notes all at once.
+    if (this.nextTime < now - 0.1) this.nextTime = now + 0.05;
+
+    const stepLength = 60 / SONG.tempo / 4; // a 16th note, in seconds
+    while (this.nextTime < now + LOOK_AHEAD) {
+      this.playStep(this.step, this.nextTime, stepLength);
+      this.nextTime += stepLength;
+      this.step = (this.step + 1) % SONG.steps;
+    }
+  }
+
+  playStep(step, time, stepLength) {
+    const { lead, bass, arp, drums } = SONG.tracks;
+
+    const leadNote = lead[step];
+    if (leadNote) this.tone(this.pulse25, leadNote.freq, time, leadNote.length * stepLength, 0.13);
+
+    const bassNote = bass[step];
+    if (bassNote) this.tone("triangle", bassNote.freq, time, bassNote.length * stepLength, 0.32);
+
+    const arpNote = arp[step];
+    if (arpNote) this.tone(this.pulse12, arpNote.freq, time, stepLength * 0.9, 0.035);
+
+    const hits = drums[step];
+    if (hits.includes("k")) this.kick(time);
+    if (hits.includes("s")) this.noiseHit(time, 0.16, 0.22, "bandpass", 1800);
+    if (hits.includes("h")) this.noiseHit(time, 0.035, 0.06, "highpass", 7000);
+  }
+
+  // One note: an oscillator through a volume "envelope" (quick fade in,
+  // hold, fade out) so notes don't start and stop with a click.
+  tone(wave, freq, time, length, loudness) {
+    const { ctx } = this;
+    const osc = ctx.createOscillator();
+    if (typeof wave === "string") osc.type = wave;
+    else osc.setPeriodicWave(wave);
+    osc.frequency.setValueAtTime(freq, time);
+
+    const env = ctx.createGain();
+    const end = time + length;
+    env.gain.setValueAtTime(0, time);
+    env.gain.linearRampToValueAtTime(loudness, time + 0.005);
+    env.gain.setValueAtTime(loudness * 0.75, time + Math.min(0.06, length * 0.5));
+    env.gain.setValueAtTime(loudness * 0.75, Math.max(time + 0.01, end - 0.02));
+    env.gain.linearRampToValueAtTime(0, end);
+
+    osc.connect(env).connect(this.master);
+    osc.start(time);
+    osc.stop(end + 0.02);
+  }
+
+  // A kick drum: a sine wave that drops quickly from high to low.
+  kick(time) {
+    const { ctx } = this;
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(160, time);
+    osc.frequency.exponentialRampToValueAtTime(40, time + 0.12);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.55, time);
+    env.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+    osc.connect(env).connect(this.master);
+    osc.start(time);
+    osc.stop(time + 0.16);
+  }
+
+  // Snare and hi-hat: a short burst of filtered noise.
+  noiseHit(time, length, loudness, filterType, frequency) {
+    const { ctx } = this;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.value = frequency;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(loudness, time);
+    env.gain.exponentialRampToValueAtTime(0.001, time + length);
+    src.connect(filter).connect(env).connect(this.master);
+    src.start(time, Math.random() * 0.5); // start somewhere random in the noise
+    src.stop(time + length + 0.01);
+  }
+}
+
+// A pulse wave that is "on" for `duty` of each cycle (0.5 = square wave).
+// Its recipe as a sum of harmonics: harmonic n has strength sin(n·π·duty)/n.
+function pulseWave(ctx, duty) {
+  const harmonics = 64;
+  const real = new Float32Array(harmonics);
+  const imag = new Float32Array(harmonics); // all zero
+  for (let n = 1; n < harmonics; n++) {
+    real[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty);
+  }
+  return ctx.createPeriodicWave(real, imag);
+}

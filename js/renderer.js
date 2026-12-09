@@ -1,0 +1,789 @@
+import { TILE_SIZE, DX, DY } from "./constants.js";
+import { traceBeam } from "./elements.js";
+import { seededRandom } from "./random.js";
+
+// Everything to do with drawing lives here. Game rules never draw, and
+// drawing code never changes game state. Keeping them apart makes both
+// easier to understand and change.
+
+const COLORS = {
+  dirt: "#5b4d3c",
+  dirtEdge: "#45392c",
+  junk: "#8a4f24",
+  junkDark: "#4a2a12",
+  sludge: "#1d2a1c",
+  sludgeShine: "#4b6b3a",
+  part: "#e8b23a",
+  belt: "#4b4f55",
+  beltArrow: "#9aa3ad",
+  express: "#6b5426",
+  expressArrow: "#f2c14e",
+  gear: "#7d7468",
+  charger: "#1f6f78",
+  chargerGlow: "#5ff2ff",
+  laser: "#ff3b3b",
+};
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+
+    // The game state says where a robot IS. For smooth animation we also
+    // remember where each robot is DRAWN, and glide that towards the real
+    // position a little every frame.
+    this.views = new Map();
+
+    // The robot whose card is currently being played (or null).
+    this.activeRobot = null;
+
+    // Laser beams to flash this frame (set by main.js during the laser phase).
+    this.beams = [];
+
+    // Little sparks that fly off robots charging up.
+    this.particles = [];
+
+    // Seconds since the game started: drives moving belts, gears and sludge.
+    this.time = 0;
+  }
+
+  // Switch to drawing a different junkyard (a new game, or a preview on the
+  // start screen). Anything worked out from the old board is rebuilt.
+  setBoard(board) {
+    const { canvas } = this;
+    this.board = board;
+    // Size the canvas to fit the board exactly. CSS then scales it down if
+    // it doesn't fit on screen.
+    canvas.width = board.width * TILE_SIZE;
+    canvas.height = board.height * TILE_SIZE;
+    this.views.clear();
+    this.particles = [];
+    this.beams = [];
+
+    // Where each wall laser would reach on an empty board. Drawn faintly
+    // so players can see the danger zone.
+    this.laserPaths = board.lasers.map((l) => ({
+      laser: l,
+      end: traceBeam(board, [], l.x, l.y, l.dir, true).end,
+    }));
+
+    // The dirt floor never changes, so draw it ONCE onto a hidden canvas and
+    // copy that onto the screen each frame. Much faster than redrawing
+    // hundreds of specks 60 times a second.
+    this.floor = this.paintFloor();
+  }
+
+  // Start drawing every frame, about 60 times a second.
+  // getRobots is a function, so we always draw the current list of robots.
+  start(getRobots) {
+    let last = performance.now();
+    const frame = (now) => {
+      const dt = Math.min((now - last) / 1000, 0.1); // seconds since last frame
+      last = now;
+      this.draw(getRobots(), dt);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  draw(robots, dt) {
+    const { ctx, canvas } = this;
+    this.time += dt;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(this.floor, 0, 0);
+    this.drawTiles();
+    this.drawLaserPaths();
+    this.drawWalls();
+    this.drawEmitters();
+    for (const robot of robots) {
+      const view = this.updateView(robot, dt);
+      if (view.alpha < 0.01) continue;
+      if (robot === this.activeRobot) this.drawHighlight(robot, view);
+      this.drawRobot(robot, view);
+    }
+    this.drawBeams();
+    this.drawParticles(dt);
+  }
+
+  // --- The floor (painted once) ---
+
+  paintFloor() {
+    const { board } = this;
+    const floor = document.createElement("canvas");
+    floor.width = this.canvas.width;
+    floor.height = this.canvas.height;
+    const ctx = floor.getContext("2d");
+    const rand = seededRandom(1234);
+
+    for (let y = 0; y < board.height; y++) {
+      for (let x = 0; x < board.width; x++) {
+        const px = x * TILE_SIZE;
+        const py = y * TILE_SIZE;
+        ctx.fillStyle = COLORS.dirtEdge;
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        // Each square a slightly different shade of dirt.
+        const shade = Math.floor(rand() * 14) - 7;
+        ctx.fillStyle = shiftColor(COLORS.dirt, shade);
+        ctx.fillRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+
+        // Specks of grit.
+        for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = rand() < 0.5 ? "rgba(0,0,0,0.18)" : "rgba(255,230,190,0.08)";
+          ctx.fillRect(px + 2 + rand() * (TILE_SIZE - 6), py + 2 + rand() * (TILE_SIZE - 6), 2, 2);
+        }
+        // Now and then an oil stain...
+        if (rand() < 0.12) {
+          ctx.fillStyle = "rgba(10, 10, 14, 0.25)";
+          ctx.beginPath();
+          ctx.ellipse(px + 10 + rand() * 30, py + 10 + rand() * 30, 6 + rand() * 8, 4 + rand() * 5, rand() * 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // ...or a stray bolt.
+        if (rand() < 0.1) {
+          const bx = px + 8 + rand() * 34;
+          const by = py + 8 + rand() * 34;
+          ctx.fillStyle = "#8d8f91";
+          ctx.beginPath();
+          ctx.arc(bx, by, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#5e6062";
+          ctx.fillRect(bx - 0.5, by - 2, 1, 4);
+        }
+      }
+    }
+    return floor;
+  }
+
+  // --- Lasers ---
+
+  // A faint dotted line showing where each wall laser fires.
+  drawLaserPaths() {
+    const { ctx } = this;
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 59, 59, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 6]);
+    for (const { laser, end } of this.laserPaths) {
+      ctx.beginPath();
+      ctx.moveTo((laser.x + 0.5) * TILE_SIZE, (laser.y + 0.5) * TILE_SIZE);
+      ctx.lineTo((end.x + 0.5 + DX[laser.dir] * 0.45) * TILE_SIZE,
+                 (end.y + 0.5 + DY[laser.dir] * 0.45) * TILE_SIZE);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // A busted security laser, bolted to the back edge of its square.
+  drawEmitters() {
+    const { ctx } = this;
+    for (const { laser } of this.laserPaths) {
+      ctx.save();
+      ctx.translate((laser.x + 0.5) * TILE_SIZE, (laser.y + 0.5) * TILE_SIZE);
+      ctx.rotate((laser.dir * Math.PI) / 2); // drawn as if firing north
+      const back = TILE_SIZE / 2;
+      ctx.fillStyle = "#3a3330";
+      ctx.fillRect(-11, back - 9, 22, 9);
+      ctx.fillStyle = COLORS.laser;
+      ctx.fillRect(-4, back - 15, 8, 8);
+      ctx.restore();
+    }
+  }
+
+  // Bright glowing beams, only while lasers are firing.
+  drawBeams() {
+    const { ctx } = this;
+    for (const beam of this.beams) {
+      ctx.save();
+      ctx.strokeStyle = beam.color;
+      ctx.shadowColor = beam.color;
+      ctx.shadowBlur = 14;
+      ctx.lineCap = "round";
+      ctx.lineWidth = beam.thick ? 7 : 4; // Double Laser beams are fatter
+      ctx.beginPath();
+      ctx.moveTo(beam.x1 * TILE_SIZE, beam.y1 * TILE_SIZE);
+      ctx.lineTo(beam.x2 * TILE_SIZE, beam.y2 * TILE_SIZE);
+      ctx.stroke();
+      // A white core makes it look hot.
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = beam.thick ? 2.5 : 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // --- Sparks ---
+
+  // Throw a burst of sparks out of a robot (called when it charges up).
+  sparks(robot) {
+    const cx = (robot.x + 0.5) * TILE_SIZE;
+    const cy = (robot.y + 0.5) * TILE_SIZE;
+    for (let i = 0; i < 18; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 40 + Math.random() * 80;
+      this.particles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.5 + Math.random() * 0.4,
+      });
+    }
+  }
+
+  drawParticles(dt) {
+    const { ctx } = this;
+    for (const p of this.particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 120 * dt; // a little gravity
+      p.life -= dt;
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
+      ctx.fillStyle = COLORS.chargerGlow;
+      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+    this.particles = this.particles.filter((p) => p.life > 0);
+  }
+
+  // --- Robots ---
+
+  // A glowing ring under the robot whose card is being played.
+  drawHighlight(robot, view) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    ctx.save();
+    ctx.globalAlpha = view.alpha;
+    ctx.strokeStyle = robot.color;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = robot.color;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(view.x * TILE_SIZE + c, view.y * TILE_SIZE + c, c - 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Move the drawn position part of the way towards the real one.
+  // Covering a fixed FRACTION of the remaining gap each frame gives a
+  // movement that starts fast and slows as it arrives ("easing out").
+  updateView(robot, dt) {
+    const targetAngle = robot.dir * 90;
+    let view = this.views.get(robot);
+    if (!view) {
+      view = { x: robot.x, y: robot.y, angle: targetAngle, alpha: 1 };
+      this.views.set(robot, view);
+    }
+
+    // A robot that was destroyed and has been rebuilt: jump straight to the
+    // new spot instead of sliding across the board, then fade back in.
+    if (!robot.destroyed && view.alpha < 0.05) {
+      view.x = robot.x;
+      view.y = robot.y;
+      view.angle = targetAngle;
+    }
+
+    const t = Math.min(1, dt * 12);
+    view.x += (robot.x - view.x) * t;
+    view.y += (robot.y - view.y) * t;
+
+    // Turn the short way round: bring the difference into -180..180.
+    const diff = ((targetAngle - view.angle) % 360 + 540) % 360 - 180;
+    view.angle += diff * t;
+
+    const targetAlpha = robot.destroyed ? 0 : 1;
+    view.alpha += (targetAlpha - view.alpha) * Math.min(1, dt * 6);
+    return view;
+  }
+
+  // A scruffy little junkbot: boxy body with a rust patch, treads, one big
+  // eye, and an antenna with a blinking light.
+  drawRobot(robot, view) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    const cx = view.x * TILE_SIZE + c;
+    const cy = view.y * TILE_SIZE + c;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Hover Jets: a blue glow underneath (drawn before rotating).
+    if (robot.has?.("hover")) {
+      ctx.globalAlpha = 0.5 * view.alpha;
+      ctx.fillStyle = "#58b8ff";
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 18, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rotate so we can draw it once "facing north" and the canvas turns it.
+    ctx.rotate((view.angle * Math.PI) / 180);
+    // Fading and shrinking together looks like sinking or falling apart.
+    ctx.globalAlpha = view.alpha;
+    ctx.scale(view.alpha, view.alpha);
+
+    // Treads
+    ctx.fillStyle = "#2a2522";
+    ctx.fillRect(-19, -12, 6, 27);
+    ctx.fillRect(13, -12, 6, 27);
+    ctx.fillStyle = "#4a433d";
+    for (let i = -10; i < 14; i += 5) {
+      ctx.fillRect(-19, i, 6, 2);
+      ctx.fillRect(13, i, 6, 2);
+    }
+
+    // Body
+    ctx.fillStyle = robot.color;
+    ctx.strokeStyle = "#1a1410";
+    ctx.lineWidth = 2;
+    roundRect(ctx, -14, -12, 28, 27, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rust patch and rivets
+    ctx.fillStyle = "rgba(120, 60, 20, 0.55)";
+    ctx.beginPath();
+    ctx.ellipse(-6, 9, 6, 4, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1a1410";
+    for (const [rx, ry] of [[-11, -9], [11, -9], [-11, 12], [11, 12]]) {
+      ctx.beginPath();
+      ctx.arc(rx, ry, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Big eye, looking forwards
+    ctx.fillStyle = "#f4f1e8";
+    ctx.beginPath();
+    ctx.arc(0, -3, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#1a1410";
+    ctx.beginPath();
+    ctx.arc(0, -5.5, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Antenna with a blinking light, sticking out the front
+    ctx.strokeStyle = "#1a1410";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(6, -12);
+    ctx.lineTo(9, -21);
+    ctx.stroke();
+    const blink = Math.sin(this.time * 4 + robot.color.length) > 0;
+    ctx.fillStyle = blink ? "#ff5544" : "#7a2a22";
+    ctx.beginPath();
+    ctx.arc(9, -21, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // --- Squares ---
+
+  drawTiles() {
+    const { board } = this;
+    for (let y = 0; y < board.height; y++) {
+      for (let x = 0; x < board.width; x++) {
+        const px = x * TILE_SIZE;
+        const py = y * TILE_SIZE;
+
+        if (board.isPit(x, y)) this.drawSludge(px, py, x, y);
+
+        const belt = board.beltAt(x, y);
+        if (belt) this.drawBelt(px, py, belt, board.beltFeeds(x, y));
+
+        const gear = board.gearAt(x, y);
+        if (gear) this.drawGear(px, py, gear);
+
+        if (board.isCharger(x, y)) this.drawCharger(px, py);
+
+        const cp = board.checkpointAt(x, y);
+        if (cp) this.drawPart(px, py, cp);
+      }
+    }
+  }
+
+  // A pool of oily sludge, with a slowly drifting shine and the odd bubble.
+  drawSludge(px, py, x, y) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    ctx.save();
+    ctx.fillStyle = COLORS.sludge;
+    ctx.beginPath();
+    ctx.ellipse(px + c, py + c, c - 3, c - 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.clip();
+
+    // Rainbow-ish oil sheen that drifts around.
+    const t = this.time * 0.6 + x * 1.7 + y * 2.3;
+    const sx = px + c + Math.cos(t) * 8;
+    const sy = py + c + Math.sin(t * 1.3) * 6;
+    const g = ctx.createRadialGradient(sx, sy, 1, sx, sy, 16);
+    g.addColorStop(0, "rgba(140, 200, 120, 0.45)");
+    g.addColorStop(0.5, "rgba(120, 90, 200, 0.18)");
+    g.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+
+    // A bubble that grows and pops every couple of seconds.
+    const phase = (this.time * 0.5 + x * 0.37 + y * 0.53) % 1;
+    ctx.strokeStyle = `rgba(160, 200, 140, ${0.6 * (1 - phase)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(px + 15 + (x * 7) % 20, py + 18 + (y * 5) % 16, 1 + phase * 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // A part to scavenge: its icon on a glowing scrap plate, with its number.
+  drawPart(px, py, number) {
+    const { ctx, board } = this;
+    const c = TILE_SIZE / 2;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 3 + number);
+
+    ctx.save();
+    ctx.shadowColor = COLORS.part;
+    ctx.shadowBlur = 6 + pulse * 8;
+    ctx.fillStyle = "#3a2f22";
+    ctx.strokeStyle = COLORS.part;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    // A hexagon, like a big nut.
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i + Math.PI / 6;
+      const hx = px + c + Math.cos(a) * (c - 5);
+      const hy = py + c + Math.sin(a) * (c - 5);
+      if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = "20px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(board.partIcon(number) || "?", px + c, py + c + 1);
+
+    // Number badge in the corner.
+    ctx.fillStyle = COLORS.part;
+    ctx.beginPath();
+    ctx.arc(px + TILE_SIZE - 10, py + 10, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1a1410";
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.fillText(String(number), px + TILE_SIZE - 10, py + 10.5);
+  }
+
+  // A charging pad: a teal plate with a pulsing lightning bolt.
+  drawCharger(px, py) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 5);
+    ctx.save();
+    ctx.fillStyle = COLORS.charger;
+    roundRect(ctx, px + 5, py + 5, TILE_SIZE - 10, TILE_SIZE - 10, 6);
+    ctx.fill();
+    ctx.strokeStyle = COLORS.chargerGlow;
+    ctx.globalAlpha = 0.4 + pulse * 0.6;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.shadowColor = COLORS.chargerGlow;
+    ctx.shadowBlur = 8 + pulse * 10;
+    ctx.fillStyle = COLORS.chargerGlow;
+    ctx.beginPath();
+    ctx.moveTo(px + c + 3, py + 10);
+    ctx.lineTo(px + c - 7, py + c + 2);
+    ctx.lineTo(px + c - 1, py + c + 2);
+    ctx.lineTo(px + c - 4, py + TILE_SIZE - 10);
+    ctx.lineTo(px + c + 7, py + c - 3);
+    ctx.lineTo(px + c + 1, py + c - 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // A conveyor belt. Belts that feed into each other are drawn as one
+  // continuous belt: straight pieces join end to end, and where a belt joins
+  // from the side the belt curves round the corner. Every corner also gets a
+  // little turn arrow (green = turns you left, red = turns you right, the
+  // same colours as the gears).
+  //
+  // Each piece of belt is described as a PATH: a shape to fill, plus a
+  // function at(u) giving the point and heading a fraction u (0 to 1) of the
+  // way along it. The moving chevrons are then drawn the same way on straight
+  // and curved pieces.
+  drawBelt(px, py, belt, feeds) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    ctx.save();
+    ctx.translate(px + c, py + c);
+    // Turn the canvas so this belt always "points up": we only have to work
+    // out how to draw a north-pointing belt. Left is then -x, right is +x.
+    ctx.rotate((belt.dir * Math.PI) / 2);
+
+    const curves = [];
+    if (feeds.left) curves.push(-1);
+    if (feeds.right) curves.push(1);
+    // Draw a straight piece if a belt feeds in from behind, or if nothing
+    // feeds in at all (the start of a run). Side joins get curves.
+    if (feeds.behind || curves.length === 0) this.drawBeltPiece(straightBeltPath(), belt);
+    for (const side of curves) this.drawBeltPiece(curvedBeltPath(side), belt);
+    // A turn arrow in the empty corner on the outside of each bend.
+    for (const side of curves) this.drawTurnBadge(-side * (c - 11), c - 11, side);
+    ctx.restore();
+  }
+
+  drawBeltPiece(path, belt) {
+    const { ctx } = this;
+    ctx.save();
+    // The belt surface.
+    path.outline(ctx);
+    ctx.fillStyle = belt.express ? COLORS.express : COLORS.belt;
+    ctx.fill();
+    ctx.clip(); // chevrons stay on the belt
+
+    // Moving chevrons. All belt pieces of one kind share the same "phase",
+    // so a chevron leaving one square arrives in the next at just the right
+    // moment, and the belt looks like one continuous strip.
+    const count = belt.express ? 4 : 3; // chevrons per square
+    const rate = belt.express ? 2.4 : 0.9;
+    const phase = (this.time * rate) % 1;
+    ctx.strokeStyle = belt.express ? COLORS.expressArrow : COLORS.beltArrow;
+    ctx.lineWidth = 3;
+    ctx.lineJoin = "round";
+    for (let k = -1; k <= count; k++) {
+      const rawU = (k + phase) / count;
+      const u = Math.min(Math.max(rawU, 0), 1);
+      const { x, y, heading } = path.at(u, rawU);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(heading + Math.PI / 2); // chevrons are drawn pointing up
+      ctx.beginPath();
+      ctx.moveTo(-9, 5);
+      ctx.lineTo(0, -4);
+      ctx.lineTo(9, 5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Dark rails along both edges.
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.lineWidth = 3;
+    path.rails(ctx);
+    ctx.restore();
+  }
+
+  // A small dark disc with a curved arrow showing which way a corner turns
+  // you. spin -1 = left (anticlockwise), 1 = right (clockwise).
+  drawTurnBadge(x, y, spin) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.fillStyle = "rgba(20, 16, 12, 0.8)";
+    ctx.beginPath();
+    ctx.arc(x, y, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    this.drawCurvedArrow(x, y, 6, spin, 2.5);
+  }
+
+  // A curved arrow round (x, y): spin 1 is clockwise (red, turn right),
+  // spin -1 anticlockwise (green, turn left).
+  drawCurvedArrow(x, y, r, spin, lineWidth) {
+    const { ctx } = this;
+    const color = spin === 1 ? "#e05a4a" : "#4ac07a";
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lineWidth;
+    const start = -Math.PI * 0.75;
+    const end = Math.PI * 0.5;
+    ctx.beginPath();
+    if (spin === 1) ctx.arc(0, 0, r, start, end);
+    else ctx.arc(0, 0, r, Math.PI - start, Math.PI - end, true);
+    ctx.stroke();
+    // Arrow head at the end of the arc, pointing along the curve.
+    const a = spin === 1 ? end : Math.PI - end;
+    const hx = Math.cos(a) * r;
+    const hy = Math.sin(a) * r;
+    const tx = -Math.sin(a) * spin; // tangent: the way the arc is travelling
+    const ty = Math.cos(a) * spin;
+    const size = r * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(hx + tx * size, hy + ty * size);
+    ctx.lineTo(hx - tx * size * 0.4 - ty * size, hy - ty * size * 0.4 + tx * size);
+    ctx.lineTo(hx - tx * size * 0.4 + ty * size, hy - ty * size * 0.4 - tx * size);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // A rusty gear wheel that slowly turns, with an arrow showing which way.
+  drawGear(px, py, direction) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    const spin = direction === "right" ? 1 : -1;
+    ctx.save();
+    ctx.translate(px + c, py + c);
+
+    ctx.save();
+    ctx.rotate(this.time * 0.8 * spin);
+    ctx.fillStyle = COLORS.gear;
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-4, -c + 3, 8, 8);
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, c - 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(120, 60, 20, 0.5)"; // rust
+    ctx.beginPath();
+    ctx.arc(5, 4, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Curved arrow: red for clockwise (right), green for anticlockwise (left).
+    this.drawCurvedArrow(0, 0, 9, spin, 3);
+
+    ctx.restore();
+  }
+
+  // Junk piles along square edges: a rusty bar with bits of scrap stuck on.
+  drawWalls() {
+    const { ctx, board } = this;
+    for (const key of board.walls) {
+      const [x, y, dir] = key.split(",").map(Number);
+      const left = x * TILE_SIZE;
+      const top = y * TILE_SIZE;
+      const right = left + TILE_SIZE;
+      const bottom = top + TILE_SIZE;
+      const i = 4; // inset, so the pile sits just inside its own square
+      let x1, y1, x2, y2;
+      if (dir === 0) [x1, y1, x2, y2] = [left + i, top + i, right - i, top + i];
+      if (dir === 1) [x1, y1, x2, y2] = [right - i, top + i, right - i, bottom - i];
+      if (dir === 2) [x1, y1, x2, y2] = [left + i, bottom - i, right - i, bottom - i];
+      if (dir === 3) [x1, y1, x2, y2] = [left + i, top + i, left + i, bottom - i];
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = COLORS.junkDark;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.strokeStyle = COLORS.junk;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      // Bits of scrap: the same "random" bits every frame, thanks to the seed.
+      const rand = seededRandom(x * 97 + y * 31 + dir * 7 + 1);
+      const scrapColors = ["#9a9a92", "#6e6a62", "#b8692e", "#4f5a63"];
+      for (let k = 0; k < 5; k++) {
+        const t = rand();
+        const sx = x1 + (x2 - x1) * t;
+        const sy = y1 + (y2 - y1) * t;
+        ctx.fillStyle = scrapColors[Math.floor(rand() * scrapColors.length)];
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(rand() * Math.PI);
+        ctx.fillRect(-3, -2.5, 4 + rand() * 4, 3 + rand() * 3);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// Make a "#rrggbb" colour a little lighter (amount > 0) or darker (< 0).
+function shiftColor(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const clamp = (v) => Math.max(0, Math.min(255, v));
+  const r = clamp((n >> 16) + amount);
+  const g = clamp(((n >> 8) & 255) + amount);
+  const b = clamp((n & 255) + amount);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+// --- Belt shapes ---------------------------------------------------------------
+//
+// Both are drawn for a belt pointing north, centred on (0, 0), as the canvas
+// is already rotated. Robots travel from u = 0 (where they come in) to
+// u = 1 (the top edge).
+
+const BELT_WIDTH = 34;
+
+function straightBeltPath() {
+  const c = TILE_SIZE / 2;
+  const hw = BELT_WIDTH / 2;
+  return {
+    outline(ctx) {
+      ctx.beginPath();
+      ctx.rect(-hw, -c, BELT_WIDTH, TILE_SIZE);
+    },
+    rails(ctx) {
+      ctx.beginPath();
+      ctx.moveTo(-hw, -c); ctx.lineTo(-hw, c);
+      ctx.moveTo(hw, -c); ctx.lineTo(hw, c);
+      ctx.stroke();
+    },
+    // rawU can go a little past 0 or 1, so chevrons slide in and out
+    // across the square's edge instead of popping into view.
+    at(_u, rawU) {
+      return { x: 0, y: c - rawU * TILE_SIZE, heading: -Math.PI / 2 };
+    },
+  };
+}
+
+// A quarter-circle bend. side -1: the belt comes in from the left (west)
+// edge, so the bend is centred on the top-left corner. side 1: from the right.
+function curvedBeltPath(side) {
+  const c = TILE_SIZE / 2;
+  const hw = BELT_WIDTH / 2;
+  const cx = side * c;
+  const cy = -c;
+  const inner = c - hw;
+  const outer = c + hw;
+  const a0 = Math.PI / 2; // angle from the bend's centre to where robots come in
+  const a1 = Math.PI / 2 + (side * Math.PI) / 2; // ...and to where they leave
+  const anticlockwise = side === -1;
+  return {
+    outline(ctx) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, outer, a0, a1, anticlockwise);
+      ctx.arc(cx, cy, inner, a1, a0, !anticlockwise);
+      ctx.closePath();
+    },
+    rails(ctx) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, outer, a0, a1, anticlockwise);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, inner, a0, a1, anticlockwise);
+      ctx.stroke();
+    },
+    at(u, rawU) {
+      const a = a0 + (a1 - a0) * u;
+      // The heading is the tangent to the circle, in the direction of travel.
+      const heading = Math.atan2(Math.cos(a) * side, -Math.sin(a) * side);
+      // Past either end of the bend, carry straight on.
+      const extra = (rawU - u) * TILE_SIZE;
+      return {
+        x: cx + Math.cos(a) * c + Math.cos(heading) * extra,
+        y: cy + Math.sin(a) * c + Math.sin(heading) * extra,
+        heading,
+      };
+    },
+  };
+}

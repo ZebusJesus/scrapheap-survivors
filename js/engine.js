@@ -1,0 +1,147 @@
+// The engine runs the robots' programs.
+//
+// It is written as a GENERATOR function (note the `function*`). A generator
+// can pause itself with `yield` and carry on later from the same spot.
+// Every time something visible happens (a step, a turn), the engine yields
+// an event. The caller (main.js) then redraws, waits a moment for the
+// animation, and asks the generator for the next event.
+//
+// This keeps the rules here easy to read, top to bottom, with no timers or
+// animation code mixed in.
+
+import { REGISTER_COUNT, POWER_PER_CHARGE, uTurn } from "./constants.js";
+import { cardInfo } from "./deck.js";
+import { moveOneSquare, rotateRobot, checkCheckpoint, respawnRobot } from "./robot.js";
+import { runBoardElements } from "./elements.js";
+
+// Runs every register for every robot. Yields events like:
+//   { type: "register", register }     a new register starts
+//   { type: "card", robot, card }      a robot reveals its card
+//   { type: "step" | "turn", robot }   a robot moved or turned
+//   { type: "belts" | "gears" }        the junkyard moved robots
+//   { type: "lasers", beams }          lasers fired (beams are for drawing)
+//   { type: "choose", robot, damage }  a robot was shot: scrap an upgrade
+//                                      instead? Answer with next(upgradeId)
+//   { type: "message", text }          something to show in the log
+//   { type: "charge", robot }          a robot charged up on a charging pad
+//   { type: "win", robot }             someone collected the final part
+export function* runProgram(game) {
+  const { board, robots } = game;
+
+  for (let r = 0; r < REGISTER_COUNT; r++) {
+    yield { type: "register", register: r };
+
+    // Scrap Armour gets a fresh "block" every register.
+    for (const robot of robots) robot.armourUsed = false;
+
+    // Highest priority card goes first.
+    const order = robots
+      .filter((robot) => !robot.destroyed && robot.registers[r])
+      .sort((a, b) => priorityOf(b, r) - priorityOf(a, r));
+
+    for (const robot of order) {
+      // A robot destroyed earlier in this register doesn't get to act.
+      if (robot.destroyed) continue;
+      const card = robot.registers[r];
+      yield { type: "card", robot, card };
+      yield* playCard(robot, board, robots, card);
+    }
+
+    // Then the junkyard acts: belts, gears, lasers.
+    yield* runBoardElements(game);
+
+    // Finally, robots charge up and pick up parts.
+    for (const robot of robots) {
+      if (robot.destroyed) continue;
+      if (board.isCharger(robot.x, robot.y)) {
+        robot.power += POWER_PER_CHARGE;
+        yield { type: "charge", robot };
+        yield { type: "message", text: `${robot.name} charges up: +${POWER_PER_CHARGE} ⚡ (${robot.power} total).` };
+      }
+      const message = checkCheckpoint(robot, board);
+      if (message) yield { type: "message", text: message };
+      if (robot.nextCheckpoint > board.checkpointCount) {
+        yield { type: "win", robot };
+        return;
+      }
+    }
+  }
+}
+
+// A card's priority for this robot. An Overclock Chip adds 100.
+export function priorityOf(robot, register) {
+  return robot.registers[register].priority + (robot.has("overclock") ? 100 : 0);
+}
+
+// Carry out one card. `yield*` hands each of this generator's events
+// straight up to whoever is running runProgram.
+function* playCard(robot, board, robots, card) {
+  const info = cardInfo(card);
+
+  if (info.turn) {
+    rotateRobot(robot, info.turn);
+    yield { type: "turn", robot };
+    return;
+  }
+
+  // Moving: one square at a time so walls, pits and other robots are
+  // handled partway through a Move 2 or Move 3.
+  const dir = info.move > 0 ? robot.dir : uTurn(robot.dir);
+  for (let i = 0; i < Math.abs(info.move); i++) {
+    const result = moveOneSquare(robot, dir, board, robots);
+    for (const text of result.messages) yield { type: "message", text };
+    if (result.blocked) return;
+    yield { type: "step", robot };
+    if (robot.destroyed) return;
+  }
+}
+
+// Clean up at the end of a round. Returns log messages.
+//   1. Robots standing on a part's square repair 1 damage; a Repair Kit
+//      repairs 1 more, wherever the robot is.
+//   2. Destroyed robots lose a life, then are rebuilt (or are out of the game).
+//   3. Cards go back to the deck, EXCEPT cards in locked registers, which
+//      stay put for next round.
+export function endOfRound(game) {
+  const { board, robots, deck } = game;
+  const messages = [];
+
+  for (const robot of robots) {
+    if (robot.destroyed) continue;
+    if (robot.damage > 0 && board.checkpointAt(robot.x, robot.y)) {
+      robot.damage--;
+      messages.push(`${robot.name} patches itself up with scrap from the part pile (−1 damage).`);
+    }
+    if (robot.damage > 0 && robot.has("repairKit")) {
+      robot.damage--;
+      messages.push(`${robot.name}'s Repair Kit fixes 1 damage.`);
+    }
+  }
+
+  for (const robot of robots) {
+    if (!robot.destroyed || robot.out) continue;
+    robot.lives--;
+    if (robot.lives <= 0) {
+      robot.out = true;
+      messages.push(`${robot.name} has no lives left and is out of the game!`);
+    } else {
+      const where = robot.destroyedBy === "pit" ? "back at the start" : "at its last part";
+      respawnRobot(robot, board, robots);
+      const lives = `${robot.lives} ${robot.lives === 1 ? "life" : "lives"} left`;
+      messages.push(`${robot.name} is rebuilt ${where} with ${robot.damage} damage (${lives}).`);
+    }
+  }
+
+  for (const robot of robots) {
+    // Locks depend on damage AFTER repairs and rebuilding.
+    const next = robot.registers.map((card, i) => (!robot.out && robot.isLocked(i) ? card : null));
+    const kept = new Set(next.filter(Boolean));
+    // A Set also removes duplicates: cards in registers are also in the hand.
+    const used = new Set([...robot.hand, ...robot.registers.filter(Boolean)]);
+    deck.discard([...used].filter((card) => !kept.has(card)));
+    robot.hand = [];
+    robot.registers = next;
+  }
+
+  return messages;
+}

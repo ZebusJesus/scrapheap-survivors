@@ -1,0 +1,10 @@
+{
+  "name": "scrapheap-survivors",
+  "version": "0.2.0",
+  "private": true,
+  "description": "A browser game about little junkyard robots programming their way to the parts they need to survive.",
+  "type": "module",
+  "scripts": {
+    "start": "node serve.js"
+  }
+}

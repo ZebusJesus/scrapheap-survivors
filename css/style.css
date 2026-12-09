@@ -1,0 +1,605 @@
+/* Scrapheap Survivors: rusty junkyard colours. */
+:root {
+  --bg: #1d1915;
+  --panel: #2b241e;
+  --panel-edge: #443829;
+  --text: #ece3d6;
+  --muted: #a8998a;
+  --accent: #f0a23a;   /* rusty orange */
+  --power: #5ff2ff;    /* charging-pad cyan */
+  --danger: #e04848;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background:
+    radial-gradient(circle at 20% 0%, rgba(240, 162, 58, 0.08), transparent 40%),
+    var(--bg);
+  color: var(--text);
+}
+
+/* The page is laid out to fit the window without scrolling:
+     header on top, then the board on the left and a side column on the right.
+   --chrome is the height used by everything except the board (header and
+   padding), so the board can take all the rest. */
+:root { --chrome: 64px; --side-width: 600px; }
+
+header {
+  padding: 10px 20px 0;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  color: var(--accent);
+  letter-spacing: 0.03em;
+  text-shadow: 2px 2px 0 #5a2f10;
+}
+
+.subtitle { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+main {
+  display: flex;
+  gap: 16px;
+  padding: 8px 20px 10px;
+  align-items: flex-start;
+}
+
+h2 {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin: 12px 0 6px;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  text-align: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #4a3e32;
+  border-bottom: 2px solid #15110d;
+  font-family: inherit;
+  font-size: 0.85em;
+}
+
+button {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: 5px;
+  border: 1px solid #5a4a3a;
+  background: #3a3027;
+  color: var(--text);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: #4a3d31; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #1d1915;
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) { background: #f7b85e; }
+
+/* ---------- Board + overlays ---------- */
+
+.board-wrap {
+  position: relative;
+  flex: none;
+}
+
+canvas {
+  display: block;
+  background: #111;
+  border-radius: 6px;
+  border: 3px solid #3a2e22;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  /* As big as fits: the window height minus the header, and the window
+     width minus the side column. The browser keeps it square. */
+  max-height: calc(100vh - var(--chrome));
+  max-width: calc(100vw - var(--side-width) - 56px);
+  min-width: 300px;
+  width: auto;
+  height: auto;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 12, 9, 0.75);
+  border-radius: 6px;
+  padding: 12px;
+}
+
+/* The hidden attribute must win over display: flex above. */
+.overlay[hidden] { display: none; }
+
+.overlay-box {
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 22px;
+  text-align: center;
+  max-width: 460px;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.overlay-box h2 {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 1.5rem;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+.overlay-box p {
+  margin: 0 0 10px;
+  line-height: 1.45;
+}
+
+.story {
+  font-size: 0.84rem;
+  color: var(--text);
+  text-align: left;
+}
+
+/* A lighter shade on the start screen, so the junkyard preview shows through. */
+#start-screen { background: rgba(15, 12, 9, 0.5); }
+
+.choice {
+  border: 1px solid var(--panel-edge);
+  border-radius: 8px;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.choice legend {
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+
+
+/* `hidden` must always win, even over a `display: flex` rule. */
+[hidden] { display: none !important; }
+
+/* Solo / Online tabs at the top of the start screen. */
+.mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.tab { padding: 6px; }
+.tab.active { border-color: var(--accent); background: rgba(240, 162, 58, 0.18); color: var(--text); font-weight: 600; }
+.tab:disabled { opacity: 0.5; }
+
+/* The settings group is only a wrapper, so it can be disabled in one go. */
+.settings-group { border: none; margin: 0; padding: 0; min-width: 0; }
+.settings-group:disabled .size-option span,
+.settings-group:disabled select { cursor: not-allowed; opacity: 0.75; }
+
+/* Online: name, create, join. */
+#online-join { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; text-align: left; }
+.name-field { display: flex; flex-direction: column; gap: 3px; font-size: 0.85rem; color: var(--muted); }
+
+#online-join input {
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid #5a4a3a;
+  background: #2a231d;
+  color: var(--text);
+}
+
+.join-row { display: flex; gap: 6px; }
+#join-code { width: 7ch; text-transform: uppercase; letter-spacing: 0.15em; text-align: center; }
+.join-row button { flex: 1; }
+
+/* The lobby: the code to share and who's in the room. */
+.room-code { margin: 0 0 2px !important; font-size: 0.9rem; color: var(--muted); }
+
+.room-code strong {
+  display: block;
+  font-size: 2rem;
+  letter-spacing: 0.25em;
+  color: var(--accent);
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.lobby-players { list-style: none; margin: 6px 0 8px; padding: 0; text-align: left; font-size: 0.9rem; }
+.lobby-players li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.lobby-players .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #111; }
+.lobby-players .tag { margin-left: auto; font-size: 0.75rem; color: var(--muted); }
+#leave-btn { margin-bottom: 8px; }
+
+/* "Waiting for Rusty… ⏱ 1:30" next to the Program heading. */
+.program-status { font-size: 0.78rem; color: var(--muted); margin: 0 auto 0 10px; }
+
+/* Small / Medium / Large: three buttons in a row, one picked. */
+.size-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.size-option input { position: absolute; opacity: 0; pointer-events: none; }
+
+.size-option span {
+  display: block;
+  text-align: center;
+  padding: 6px 4px;
+  border: 1px solid #5a4a3a;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.size-option small { display: block; color: var(--muted); font-size: 0.75rem; }
+.size-option span:hover { background: rgba(255, 255, 255, 0.04); }
+
+.size-option input:checked + span {
+  border-color: var(--accent);
+  background: rgba(240, 162, 58, 0.15);
+}
+
+.size-option input:focus-visible + span { outline: 2px solid var(--accent); }
+
+.map-row { display: flex; gap: 6px; }
+
+.map-row select {
+  flex: 1;
+  font: inherit;
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid #5a4a3a;
+  background: #2a231d;
+  color: var(--text);
+}
+
+.overlay-box .map-info {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* ---------- Side column ---------- */
+
+.side {
+  /* At least --side-width wide, and it may use spare room up to 760px. */
+  flex: 1 1 var(--side-width);
+  min-width: var(--side-width);
+  max-width: 760px;
+  max-height: calc(100vh - var(--chrome));
+  overflow-y: auto; /* only scrolls if the window is very short */
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.box {
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 6px;
+  padding: 2px 14px 10px;
+}
+
+.box h2 { margin: 7px 0 5px; }
+
+.box-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.status-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Music controls at the far right of the header. */
+.music-controls { display: flex; align-items: center; gap: 6px; }
+
+.music-controls button {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.music-controls input[type="range"] { width: 90px; accent-color: var(--accent); cursor: pointer; }
+
+/* "How to play" in the header: click to open a panel over the page. */
+.help-pop { margin-left: auto; position: relative; }
+
+.help-pop summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--muted);
+  padding: 4px 10px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 999px;
+}
+
+.help-pop summary::-webkit-details-marker { display: none; }
+.help-pop summary:hover, .help-pop[open] summary { color: var(--text); border-color: var(--accent); }
+
+.help-body {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 10;
+  width: 360px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
+}
+
+.help {
+  margin: 0 0 6px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.rules {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.rules strong, .help strong { color: var(--text); }
+
+.robots { list-style: none; padding: 0; margin: 0; }
+
+/* Two lines per robot:
+     ● Name                 🛡️ ♥♥♥ ⚡2
+       needs Battery (1/5)  ▮▮▯▯▯▯▯▯▯▯  */
+.robots li {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  column-gap: 6px;
+  align-items: center;
+  padding: 2px 0 3px;
+  font-size: 0.88rem;
+  border-bottom: 1px dashed #3a3027;
+}
+
+.robots li.out { opacity: 0.45; }
+
+.robots .dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid #111;
+}
+
+.robots .lives { font-size: 0.75rem; margin-left: 6px; color: #e86a5c; letter-spacing: 1px; }
+.robots .bot-power { font-size: 0.75rem; margin-left: 6px; color: var(--power); }
+
+.robots .detail { grid-column: 2; grid-row: 2; }
+.robots .damage { grid-column: 3; grid-row: 2; }
+.robots .stats { grid-column: 3; grid-row: 1; justify-self: end; white-space: nowrap; }
+
+.robots .detail { font-size: 0.74rem; color: var(--muted); line-height: 1.25; }
+
+.robots .damage { display: flex; gap: 2px; margin-top: 1px; }
+
+.robots .damage i {
+  width: 10px;
+  height: 5px;
+  border-radius: 1px;
+  background: #4a3e32;
+}
+
+.robots .damage i.hit { background: var(--danger); }
+/* Upgrade icons sit at the right of the damage row. */
+.robots .upgrades { font-size: 0.75rem; margin-right: 4px; }
+
+#log {
+  margin: 0;
+  padding-left: 20px;
+  max-height: 175px;
+  overflow-y: auto;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+#log li:first-child { color: var(--text); }
+
+/* ---------- Program area: registers + hand ---------- */
+
+.buttons { display: flex; gap: 8px; }
+
+.registers,
+.hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.registers { padding-top: 14px; margin-bottom: 8px; }
+
+.slot {
+  width: 60px;
+  height: 80px;
+  border: 2px dashed #5a4a3a;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.slot-number {
+  position: absolute;
+  top: -15px;
+  left: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.slot.locked {
+  border-style: solid;
+  border-color: var(--danger);
+  background: rgba(224, 72, 72, 0.12);
+}
+
+.slot.locked .card:disabled { opacity: 0.85; cursor: not-allowed; }
+
+.slot.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(240, 162, 58, 0.5);
+}
+
+/* Cards look like scraps of punched metal. */
+.card {
+  width: 54px;
+  height: 72px;
+  border-radius: 6px;
+  background: linear-gradient(160deg, #e6ddcf, #b9ad9c);
+  color: #1d1915;
+  border: none;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: transform 0.1s;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+.card:hover:not(:disabled) {
+  transform: translateY(-3px);
+  background: linear-gradient(160deg, #fff7ea, #cfc3b1);
+}
+
+.card .top { display: flex; justify-content: space-between; width: 100%; }
+.card .priority { font-size: 0.65rem; font-weight: 700; color: #8a4b00; }
+.card .icon { font-size: 1.3rem; line-height: 1; white-space: nowrap; }
+.card .label { font-size: 0.6rem; font-weight: 600; white-space: nowrap; }
+.card .key { font-size: 0.65rem; color: #6b6052; }
+
+/* A card already placed in a register: still shown, but faded. */
+.card.used { opacity: 0.2; cursor: default; }
+.card.used:hover { transform: none; }
+
+/* ---------- Junk shop ---------- */
+
+.power {
+  font-weight: 700;
+  color: var(--power);
+  font-size: 1.1rem;
+  text-shadow: 0 0 8px rgba(95, 242, 255, 0.5);
+}
+
+.offers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.offer {
+  background: #231d18;
+  border: 1px solid var(--panel-edge);
+  border-radius: 8px;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.offer-top { display: flex; gap: 6px; align-items: center; }
+.offer-icon { font-size: 1.1rem; }
+
+.offer-name { font-size: 0.86rem; line-height: 1.2; }
+
+.offer-text {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.3;
+  color: var(--muted);
+  flex: 1;
+}
+
+.offer button { margin-top: 2px; padding: 3px 8px; }
+.shop-empty { margin: 0; color: var(--muted); font-size: 0.85rem; }
+
+
+
+
+/* "Your upgrades": what you've bolted on, two to a row. */
+.yours-title {
+  margin: 10px 0 4px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.owned {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+}
+
+.owned li { display: flex; gap: 6px; align-items: flex-start; font-size: 0.8rem; line-height: 1.25; }
+.owned .owned-icon { font-size: 1rem; line-height: 1.1; }
+.owned small { display: block; color: var(--muted); font-size: 0.72rem; }
+.owned li.none { grid-column: 1 / -1; color: var(--muted); font-size: 0.78rem; }
+
+/* The "you've been shot" choice: lighter, so you can still see the beams. */
+.choice-overlay { background: rgba(15, 12, 9, 0.35); }
+.choice-overlay .overlay-box { border-color: var(--danger); }
+.choice-overlay h2 { color: var(--danger); }
+.scrap-hint { font-size: 0.85rem; color: var(--muted); }
+
+.scrap-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+/* ---------- Small screens ---------- */
+
+/* Not enough room side by side: stack the board above everything else. */
+@media (max-width: 1050px) {
+  main { flex-direction: column; }
+  .board-wrap { align-self: center; }
+  canvas { max-width: calc(100vw - 40px); max-height: 75vh; min-width: 0; }
+  .side { width: 100%; min-width: 0; max-width: none; max-height: none; overflow: visible; }
+}
+
+@media (max-width: 640px) {
+  .status-row { grid-template-columns: 1fr; }
+}

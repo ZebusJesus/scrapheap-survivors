@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scrapheap Survivors</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <h1>Scrapheap Survivors</h1>
+    <p class="subtitle">Little robots. One big junkyard. Scavenge to survive.</p>
+    <details class="help-pop">
+      <summary>❓ How to play</summary>
+      <div class="help-body">
+        <p class="help">
+          Click cards (or press <kbd>1</kbd>–<kbd>9</kbd>) to fill your five
+          registers, then <strong>Run program</strong> (<kbd>Enter</kbd>).
+          <kbd>⌫</kbd> takes the last card back.
+        </p>
+        <ul class="rules">
+          <li>Grab the <strong>parts</strong> in order: <span id="parts-rule">🔋1, ⚙️2, 🧠3</span>. Bigger yards need more parts.</li>
+          <li>Higher-priority cards go first. Driving into a robot pushes it.</li>
+          <li>After each register: belts move (gold ones twice), gears turn, lasers fire. A belt corner turns you the way its arrow shows.</li>
+          <li>You earn ⚡1 each round, plus ⚡1 for every register you end on a <strong>charging pad</strong>.</li>
+          <li>Damage means fewer cards. From 5 damage your last registers <strong>lock</strong>.</li>
+          <li>Sink in sludge and you're sent back to the start. 10 damage or the edge rebuilds you at your last part. You have 3 lives.</li>
+        </ul>
+      </div>
+    </details>
+    <!-- Music: mute button (or press M) and a volume slider. -->
+    <div class="music-controls">
+      <button id="mute-btn" type="button" title="Mute music (M)">🔊</button>
+      <input id="volume" type="range" min="0" max="100" step="1" value="50" aria-label="Music volume" title="Music volume">
+    </div>
+  </header>
+
+  <main>
+    <div class="board-wrap">
+      <!-- The whole junkyard is drawn with JavaScript onto this canvas. -->
+      <canvas id="board" width="600" height="600"></canvas>
+
+      <!-- Start screen: story + difficulty. Shown on top of the board. -->
+      <div id="start-screen" class="overlay">
+        <div class="overlay-box">
+          <h2>Scrapheap Survivors</h2>
+          <!-- Solo: you against three bots. Online: play friends, with bots in any empty seats. -->
+          <div class="mode-tabs" role="tablist">
+            <button id="tab-solo" type="button" role="tab" class="tab">🤖 Solo</button>
+            <button id="tab-online" type="button" role="tab" class="tab">🌐 Online</button>
+          </div>
+          <p id="story" class="story"></p>
+
+          <div id="online-panel" hidden>
+            <!-- Not in a room yet: create one, or join a friend's with their code. -->
+            <div id="online-join">
+              <label class="name-field">Your name
+                <input id="player-name" type="text" maxlength="14" autocomplete="nickname" placeholder="Sprocket">
+              </label>
+              <button id="create-btn" type="button" class="primary">Create a game</button>
+              <div class="join-row">
+                <input id="join-code" type="text" maxlength="4" placeholder="CODE" aria-label="Game code" autocomplete="off">
+                <button id="join-btn" type="button">Join a game</button>
+              </div>
+            </div>
+            <!-- In a room: the code to share, and who's here. -->
+            <div id="online-lobby" hidden>
+              <p class="room-code">Game code <strong id="room-code"></strong></p>
+              <p class="map-info">Friends open this page, pick Online, and join with this code. Bots fill any empty seats.</p>
+              <ul id="lobby-players" class="lobby-players"></ul>
+              <button id="leave-btn" type="button">Leave</button>
+            </div>
+            <p id="online-status" class="map-info"></p>
+          </div>
+
+          <!-- Disabled for online guests: only the game's creator picks. -->
+          <fieldset id="game-settings" class="settings-group">
+          <fieldset class="choice">
+            <legend>How big a junkyard?</legend>
+            <div id="size-options" class="size-options"></div>
+          </fieldset>
+          <fieldset class="choice">
+            <legend>Which junkyard?</legend>
+            <div class="map-row">
+              <select id="map-select"></select>
+              <button id="reroll-btn" type="button" title="Build a different random junkyard">🎲 Reroll</button>
+            </div>
+            <p id="map-info" class="map-info"></p>
+          </fieldset>
+          <fieldset class="choice">
+            <legend>How clever are the other junkbots?</legend>
+            <div id="difficulty-options" class="size-options"></div>
+            <p id="difficulty-info" class="map-info"></p>
+          </fieldset>
+          </fieldset>
+          <button id="start-btn" type="button" class="primary">Start scavenging</button>
+        </div>
+      </div>
+
+      <!-- Shown when your robot is shot and owns upgrades: scrap one to
+           block the hit, or take the damage. -->
+      <div id="scrap-choice" class="overlay choice-overlay" hidden>
+        <div class="overlay-box">
+          <h2>💥 You've been shot!</h2>
+          <p id="scrap-text"></p>
+          <p class="scrap-hint">Scrap an upgrade to block the whole hit:</p>
+          <div id="scrap-options" class="scrap-options"></div>
+          <button id="take-damage" type="button" class="primary">Take the damage</button>
+        </div>
+      </div>
+
+      <!-- Shown on top of the board when the game ends. -->
+      <div id="game-over" class="overlay" hidden>
+        <div class="overlay-box">
+          <h2 id="game-over-title"></h2>
+          <p id="game-over-text"></p>
+          <button id="play-again" type="button" class="primary">Play again</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <section class="program box">
+        <div class="box-header">
+          <h2>Program</h2>
+          <!-- Online: who we're waiting for, and how long is left. -->
+          <span id="program-status" class="program-status"></span>
+          <div class="buttons">
+            <button id="clear-btn" type="button" disabled>Clear</button>
+            <button id="run-btn" type="button" class="primary" disabled>Run program</button>
+          </div>
+        </div>
+        <ol id="registers" class="registers"></ol>
+        <div id="hand" class="hand" aria-label="Hand"></div>
+      </section>
+
+      <section class="shop box">
+        <div class="box-header">
+          <h2 title="Three random upgrades turn up each round. Spend power points to bolt them on.">Junk Shop</h2>
+          <span class="power" id="power" title="Power points">⚡ 0</span>
+        </div>
+        <div id="offers" class="offers"></div>
+
+        <!-- Every upgrade you've bolted on, and what it does. -->
+        <h3 class="yours-title">Your upgrades</h3>
+        <ul id="owned" class="owned"></ul>
+      </section>
+
+      <div class="status-row">
+        <section class="box">
+          <h2>Junkbots · round <span id="round">0</span></h2>
+          <ul id="robots" class="robots"></ul>
+        </section>
+        <section class="box">
+          <h2>Log</h2>
+          <ol id="log"></ol>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- type="module" lets our JS files import each other. -->
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
