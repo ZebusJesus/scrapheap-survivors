@@ -1,4 +1,5 @@
 // Board layouts, stored as plain data.
+// (Starting positions for 4 robots are already here, ready for milestone 3.)
 // Keeping levels as data (not code) means you can design new boards
 // without touching any game logic.
 //

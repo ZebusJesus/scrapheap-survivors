@@ -21,16 +21,67 @@ export class Renderer {
     // Size the canvas to fit the board exactly.
     canvas.width = board.width * TILE_SIZE;
     canvas.height = board.height * TILE_SIZE;
+
+    // The game state says where a robot IS. For smooth animation we also
+    // remember where each robot is DRAWN, and glide that towards the real
+    // position a little every frame.
+    this.views = new Map();
   }
 
-  draw(robots) {
+  // Start drawing every frame, about 60 times a second.
+  // getRobots is a function, so we always draw the current list of robots.
+  start(getRobots) {
+    let last = performance.now();
+    const frame = (now) => {
+      const dt = Math.min((now - last) / 1000, 0.1); // seconds since last frame
+      last = now;
+      this.draw(getRobots(), dt);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  draw(robots, dt) {
     const { ctx, canvas } = this;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     this.drawTiles();
     this.drawWalls();
     for (const robot of robots) {
-      if (!robot.destroyed) this.drawRobot(robot);
+      const view = this.updateView(robot, dt);
+      if (view.alpha > 0.01) this.drawRobot(robot, view);
     }
+  }
+
+  // Move the drawn position part of the way towards the real one.
+  // Covering a fixed FRACTION of the remaining gap each frame gives a
+  // movement that starts fast and slows as it arrives ("easing out").
+  updateView(robot, dt) {
+    const targetAngle = robot.dir * 90;
+    let view = this.views.get(robot);
+    if (!view) {
+      view = { x: robot.x, y: robot.y, angle: targetAngle, alpha: 1 };
+      this.views.set(robot, view);
+    }
+
+    // A robot that was destroyed and has been rebuilt: jump straight to the
+    // new spot instead of sliding across the board, then fade back in.
+    if (!robot.destroyed && view.alpha < 0.05) {
+      view.x = robot.x;
+      view.y = robot.y;
+      view.angle = targetAngle;
+    }
+
+    const t = Math.min(1, dt * 12);
+    view.x += (robot.x - view.x) * t;
+    view.y += (robot.y - view.y) * t;
+
+    // Turn the short way round: bring the difference into -180..180.
+    const diff = ((targetAngle - view.angle) % 360 + 540) % 360 - 180;
+    view.angle += diff * t;
+
+    const targetAlpha = robot.destroyed ? 0 : 1;
+    view.alpha += (targetAlpha - view.alpha) * Math.min(1, dt * 6);
+    return view;
   }
 
   drawTiles() {
@@ -100,17 +151,20 @@ export class Renderer {
     }
   }
 
-  drawRobot(robot) {
+  drawRobot(robot, view) {
     const { ctx } = this;
     const c = TILE_SIZE / 2;
-    const cx = robot.x * TILE_SIZE + c;
-    const cy = robot.y * TILE_SIZE + c;
+    const cx = view.x * TILE_SIZE + c;
+    const cy = view.y * TILE_SIZE + c;
 
     ctx.save();
     // Move the origin to the robot's centre and rotate, so we can draw it
     // once "facing north" and the canvas turns it for us.
     ctx.translate(cx, cy);
-    ctx.rotate((robot.dir * Math.PI) / 2);
+    ctx.rotate((view.angle * Math.PI) / 180);
+    // Fading and shrinking together looks like falling or breaking apart.
+    ctx.globalAlpha = view.alpha;
+    ctx.scale(view.alpha, view.alpha);
 
     // Body
     ctx.fillStyle = robot.color;

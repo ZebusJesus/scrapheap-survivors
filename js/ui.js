@@ -1,0 +1,149 @@
+// The programming screen: the player's hand of cards and the five registers.
+// It reads and changes robot.hand / robot.registers, and tells main.js
+// (through onChange) whenever the program changes.
+
+import { cardInfo } from "./deck.js";
+
+export class ProgramUI {
+  constructor({ handEl, registersEl, runBtn, clearBtn, onRun }) {
+    this.handEl = handEl;
+    this.registersEl = registersEl;
+    this.runBtn = runBtn;
+    this.clearBtn = clearBtn;
+    this.robot = null;
+    this.enabled = false;
+    this.activeRegister = -1;
+
+    runBtn.addEventListener("click", () => {
+      if (this.canRun) onRun();
+    });
+    clearBtn.addEventListener("click", () => this.clear());
+
+    // Keyboard shortcuts.
+    window.addEventListener("keydown", (event) => {
+      if (!this.enabled) return;
+      if (event.key >= "1" && event.key <= "9") {
+        const card = this.robot.hand[Number(event.key) - 1];
+        if (card) this.pick(card);
+      } else if (event.key === "Backspace") {
+        event.preventDefault();
+        this.undo();
+      } else if (event.key === "Enter" && this.canRun) {
+        event.preventDefault();
+        onRun();
+      }
+    });
+  }
+
+  get canRun() {
+    return this.enabled && this.robot && this.robot.programIsFull;
+  }
+
+  // Show a robot's hand and let the player program it.
+  setRobot(robot) {
+    this.robot = robot;
+    this.render();
+  }
+
+  setEnabled(enabled) {
+    this.enabled = enabled;
+    this.render();
+  }
+
+  // Light up the register that is running (-1 for none).
+  highlight(register) {
+    this.activeRegister = register;
+    this.render();
+  }
+
+  isPlaced(card) {
+    return this.robot.registers.includes(card);
+  }
+
+  // Put a hand card into the first empty register.
+  pick(card) {
+    if (!this.enabled || this.isPlaced(card)) return;
+    const slot = this.robot.registers.indexOf(null);
+    if (slot === -1) return; // all registers full
+    this.robot.registers[slot] = card;
+    this.render();
+  }
+
+  // Give a register's card back to the hand.
+  unplace(slot) {
+    if (!this.enabled) return;
+    this.robot.registers[slot] = null;
+    this.render();
+  }
+
+  // Remove the card from the last filled register.
+  undo() {
+    const regs = this.robot.registers;
+    for (let i = regs.length - 1; i >= 0; i--) {
+      if (regs[i]) {
+        this.unplace(i);
+        return;
+      }
+    }
+  }
+
+  clear() {
+    if (!this.enabled) return;
+    this.robot.registers.fill(null);
+    this.render();
+  }
+
+  render() {
+    if (!this.robot) return;
+    const { robot } = this;
+
+    // Registers
+    this.registersEl.replaceChildren(
+      ...robot.registers.map((card, i) => {
+        const slot = document.createElement("li");
+        slot.className = "slot" + (i === this.activeRegister ? " active" : "");
+        slot.innerHTML = `<span class="slot-number">${i + 1}</span>`;
+        if (card) {
+          const el = makeCard(card);
+          el.disabled = !this.enabled;
+          el.title = "Click to return this card to your hand";
+          el.addEventListener("click", () => this.unplace(i));
+          slot.append(el);
+        }
+        return slot;
+      })
+    );
+
+    // Hand. Placed cards stay in place but are hidden, so the number keys
+    // keep pointing at the same cards.
+    this.handEl.replaceChildren(
+      ...robot.hand.map((card, i) => {
+        const el = makeCard(card, i + 1);
+        if (this.isPlaced(card)) el.classList.add("used");
+        el.disabled = !this.enabled;
+        el.addEventListener("click", () => this.pick(card));
+        return el;
+      })
+    );
+
+    this.runBtn.disabled = !this.canRun;
+    this.clearBtn.disabled = !this.enabled;
+  }
+}
+
+// Build the HTML for one card. `key` is the keyboard shortcut to show, if any.
+function makeCard(card, key) {
+  const info = cardInfo(card);
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "card";
+  el.innerHTML = `
+    <span class="top">
+      <span class="key">${key ?? ""}</span>
+      <span class="priority">${card.priority}</span>
+    </span>
+    <span class="icon">${info.icon}</span>
+    <span class="label">${info.label}</span>
+  `;
+  return el;
+}

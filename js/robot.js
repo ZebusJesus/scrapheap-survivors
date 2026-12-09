@@ -1,4 +1,4 @@
-import { DX, DY, turnLeft, turnRight, uTurn } from "./constants.js";
+import { DX, DY, REGISTER_COUNT, turnLeft, turnRight, uTurn } from "./constants.js";
 
 // A Robot stores its own state. Rules that involve the board
 // (walls, pits) live in the functions below, which take the board as input.
@@ -15,6 +15,10 @@ export class Robot {
 
     this.nextCheckpoint = 1;
     this.destroyed = false;
+
+    // Cards dealt this round, and the cards programmed into each register.
+    this.hand = [];
+    this.registers = new Array(REGISTER_COUNT).fill(null);
   }
 
   respawn() {
@@ -23,37 +27,33 @@ export class Robot {
     this.dir = this.spawn.dir;
     this.destroyed = false;
   }
+
+  get programIsFull() {
+    return this.registers.every((card) => card !== null);
+  }
 }
 
-// Move a robot `steps` squares. Positive = forwards, negative = backwards.
-// Moves one square at a time so a wall or pit halfway along stops it.
-// Returns a list of human-readable events for the log.
-export function moveRobot(robot, board, steps) {
-  const events = [];
-  const moveDir = steps >= 0 ? robot.dir : uTurn(robot.dir);
-  const count = Math.abs(steps);
-
-  for (let i = 0; i < count; i++) {
-    if (board.isBlocked(robot.x, robot.y, moveDir)) {
-      events.push(`${robot.name} bumps into a wall.`);
-      break;
-    }
-
-    robot.x += DX[moveDir];
-    robot.y += DY[moveDir];
-
-    if (!board.isOnBoard(robot.x, robot.y)) {
-      robot.destroyed = true;
-      events.push(`${robot.name} drives off the edge of the board!`);
-      break;
-    }
-    if (board.isPit(robot.x, robot.y)) {
-      robot.destroyed = true;
-      events.push(`${robot.name} falls into a pit!`);
-      break;
-    }
+// Move a robot ONE square in direction `dir`.
+// Returns a message for the log, or null if nothing worth logging happened.
+// Check robot.destroyed afterwards to see whether it survived.
+// It also returns whether the robot was blocked, so callers can stop early.
+export function stepRobot(robot, board, dir) {
+  if (board.isBlocked(robot.x, robot.y, dir)) {
+    return { blocked: true, message: `${robot.name} bumps into a wall.` };
   }
-  return events;
+
+  robot.x += DX[dir];
+  robot.y += DY[dir];
+
+  if (!board.isOnBoard(robot.x, robot.y)) {
+    robot.destroyed = true;
+    return { blocked: false, message: `${robot.name} drives off the edge of the board!` };
+  }
+  if (board.isPit(robot.x, robot.y)) {
+    robot.destroyed = true;
+    return { blocked: false, message: `${robot.name} falls into a pit!` };
+  }
+  return { blocked: false, message: null };
 }
 
 export function rotateRobot(robot, how) {

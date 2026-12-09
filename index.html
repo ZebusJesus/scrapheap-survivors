@@ -9,21 +9,40 @@
 <body>
   <header>
     <h1>Gearbot Gauntlet</h1>
-    <p class="subtitle">Milestone 1: drive a robot around the factory floor</p>
+    <p class="subtitle">Milestone 2: program your robot with cards</p>
   </header>
 
   <main>
-    <!-- The whole board is drawn with JavaScript onto this canvas. -->
-    <canvas id="board" width="600" height="600"></canvas>
+    <section class="play-area">
+      <!-- The whole board is drawn with JavaScript onto this canvas. -->
+      <canvas id="board" width="600" height="600"></canvas>
+
+      <section class="program">
+        <div class="program-header">
+          <h2>Program</h2>
+          <div class="buttons">
+            <button id="clear-btn" type="button">Clear</button>
+            <button id="run-btn" type="button" class="primary">Run program</button>
+          </div>
+        </div>
+        <ol id="registers" class="registers"></ol>
+
+        <h2>Hand</h2>
+        <div id="hand" class="hand"></div>
+      </section>
+    </section>
 
     <aside class="panel">
-      <h2>Controls</h2>
+      <h2>How to play</h2>
+      <p class="help">
+        Click cards in your hand to fill the five registers, in order.
+        Click a register to give its card back. Then press
+        <strong>Run program</strong>. Reach the checkpoints 1, 2, 3 in order.
+      </p>
       <ul class="keys">
-        <li><kbd>↑</kbd> Move forward 1</li>
-        <li><kbd>↓</kbd> Back up 1</li>
-        <li><kbd>←</kbd> Turn left</li>
-        <li><kbd>→</kbd> Turn right</li>
-        <li><kbd>R</kbd> Reset robot</li>
+        <li><kbd>1</kbd>–<kbd>9</kbd> Pick a card</li>
+        <li><kbd>⌫</kbd> Undo last card</li>
+        <li><kbd>Enter</kbd> Run program</li>
       </ul>
 
       <h2>Robot</h2>

@@ -43,7 +43,12 @@ canvas {
   border-radius: 6px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
   max-width: 100%;
+  /* Shrink the board on short screens so the cards stay in view. */
+  max-height: calc(100vh - 290px);
+  min-height: 320px;
+  width: auto;
   height: auto;
+  align-self: flex-start;
 }
 
 .panel {
@@ -100,3 +105,158 @@ kbd {
 }
 
 #log li:first-child { color: var(--text); }
+
+.help {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* ---------- Program area: registers + hand ---------- */
+
+.play-area {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.program {
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 12px 18px 16px;
+  max-width: 600px;
+}
+
+.program h2 {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin: 8px 0;
+}
+
+.program-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.buttons { display: flex; gap: 8px; }
+
+button {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: 5px;
+  border: 1px solid #4a5160;
+  background: #333944;
+  color: var(--text);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: #3d4450; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #1b1e24;
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) { background: #f7bb5c; }
+
+.registers,
+.hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.registers { padding-top: 10px; }
+
+.slot {
+  width: 64px;
+  height: 88px;
+  border: 2px dashed #4a5160;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.slot-number {
+  position: absolute;
+  top: -18px;
+  left: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.slot.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(242, 169, 59, 0.5);
+}
+
+.card {
+  width: 56px;
+  height: 80px;
+  border-radius: 6px;
+  background: linear-gradient(160deg, #e9ecf1, #c3c9d3);
+  color: #1b1e24;
+  border: none;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+.card:hover:not(:disabled) {
+  transform: translateY(-3px);
+  background: linear-gradient(160deg, #ffffff, #d3d8e0);
+}
+
+.card .top {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.card .priority {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #8a4b00;
+}
+
+.card .icon {
+  font-size: 1.3rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.card .label {
+  font-size: 0.6rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.card .key {
+  font-size: 0.65rem;
+  color: #6b7280;
+}
+
+/* A card already placed in a register: still shown, but faded. */
+.card.used {
+  opacity: 0.2;
+  cursor: default;
+}
+
+.card.used:hover { transform: none; }

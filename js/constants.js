@@ -30,3 +30,25 @@ export const TILE = {
 
 // Size of one board square, in canvas pixels.
 export const TILE_SIZE = 50;
+
+// How many registers (program slots) each robot has.
+export const REGISTER_COUNT = 5;
+
+// How many cards are dealt each round (before damage is counted).
+export const HAND_SIZE = 9;
+
+// The kinds of program card. Each card in the deck has one of these types
+// plus its own priority number.
+//   move: squares to drive (negative = backwards)
+//   turn: "left", "right" or "uturn"
+//   count / priorities: how many are in the deck, and the priority of the
+//   first one and the gap between each. Higher priority goes first.
+export const CARD_TYPES = {
+  uturn:  { label: "U-Turn",     icon: "⟲",   turn: "uturn",  count: 6,  first: 10,  gap: 10 },
+  left:   { label: "Turn Left",  icon: "↶",   turn: "left",   count: 18, first: 70,  gap: 20 },
+  right:  { label: "Turn Right", icon: "↷",   turn: "right",  count: 18, first: 80,  gap: 20 },
+  back:   { label: "Back Up",    icon: "↓",   move: -1,       count: 6,  first: 430, gap: 10 },
+  move1:  { label: "Move 1",     icon: "↑",   move: 1,        count: 18, first: 490, gap: 10 },
+  move2:  { label: "Move 2",     icon: "↑↑",  move: 2,        count: 12, first: 670, gap: 10 },
+  move3:  { label: "Move 3",     icon: "↑↑↑", move: 3,        count: 6,  first: 790, gap: 10 },
+};
