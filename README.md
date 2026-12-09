@@ -70,6 +70,8 @@ After all robots have played a register, the junkyard acts, in this order:
 
 **Winning.** Collect all three parts first, or be the last junkbot still ticking.
 
+**Music.** An original 80s-style chiptune, "Scrap Metal Shuffle", starts on your first click. Use the 🔊 button (or press `M`) to mute it and the slider to change the volume. Both are remembered next time.
+
 ## Upgrades
 
 Everything you've bought is listed under **Your upgrades** in the Junk Shop panel, with what it does.
@@ -107,6 +109,8 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 | `js/ai.js` | Bot brains: difficulty levels, trying programs, path distances, shopping |
 | `js/ui.js` | The hand and register slots: clicking and keyboard shortcuts |
 | `js/shop-ui.js` | The Junk Shop panel |
+| `js/music.js` | A tiny "sound chip" and sequencer that plays the music live with the Web Audio API |
+| `js/song.js` | The soundtrack, written as data: chords, melody, drum patterns |
 | `js/renderer.js` | All canvas drawing and animation. It never changes game state |
 | `serve.js` | Local dev server |
 
@@ -129,6 +133,9 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 - **Pushing is a chain; belts move everyone at once.** Both work out the whole move first, then cancel anything blocked, and only then move anyone. "Check everything, then act" avoids half-finished moves.
 - **The numbers line up.** You're dealt `9 − damage` cards and `damage − 4` registers lock, so from 5 damage your cards exactly fill the open registers. Both are *computed* from `damage`, never stored, so they can't get out of step.
 - **One object holds a whole game.** Everything that changes during play lives in `game` in `main.js`, also exposed as `window.game`. Press F12, open the Console, and try `game.player.power = 20` to go shopping.
+- **Music without audio files.** `music.js` builds every sound from simple waves, like an 80s console: pulse waves (made with a `PeriodicWave` from their harmonics) for the tune, a triangle wave for the bass, and filtered white noise for the drums. Each note goes through a gain "envelope" so it fades in and out without clicking.
+- **Look-ahead scheduling.** JavaScript timers are a bit late and wobbly, but the audio clock is exact. So a timer wakes up every 25 ms and books the next 0.15 seconds of notes at their exact audio-clock times. The timer can be late; the notes are always on the beat.
+- **A song is data too.** `song.js` stores the melody as text like `"E5 - - . A5 - G5 -"` and only the chord *names* for each bar. The bass line, arpeggios and drums are generated from the chords, so changing `["Am", "F", "C", "G"]` re-harmonises the whole section.
 - **`localStorage` remembers settings.** Your last difficulty is saved in the browser and selected next time.
 
 ## History
@@ -150,5 +157,7 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 - Make the generator build belt *loops*, like the ring in Spin Cycle.
 - Make Hard bots even smarter: in `scoreProgram`, give a bonus for ending next to an opponent they can laser.
 - Change the `DELAYS` in `main.js`, or add a "fast" checkbox.
+- Write your own section in `song.js` (a "C" section with new chords) and add it to `ORDER`. Or change `TEMPO` and hear the difference.
+- Add sound effects: a "zap" when lasers fire or a "clunk" when a robot is pushed. Reuse `tone()` and `noiseHit()` in `music.js` and call them from `runRound` in `main.js`.
 - Make cards draggable into registers (the HTML `draggable` attribute and the `dragstart`/`drop` events).
 - Keep a best score: save the fewest rounds you've won in with `localStorage`, and show it on the win screen.

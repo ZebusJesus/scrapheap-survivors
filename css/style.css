@@ -260,6 +260,18 @@ canvas {
   gap: 8px;
 }
 
+/* Music controls at the far right of the header. */
+.music-controls { display: flex; align-items: center; gap: 6px; }
+
+.music-controls button {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.music-controls input[type="range"] { width: 90px; accent-color: var(--accent); cursor: pointer; }
+
 /* "How to play" in the header: click to open a panel over the page. */
 .help-pop { margin-left: auto; position: relative; }
 

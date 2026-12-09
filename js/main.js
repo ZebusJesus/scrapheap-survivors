@@ -17,6 +17,7 @@ import { UPGRADES, rollOffers } from "./upgrades.js";
 import { Renderer } from "./renderer.js";
 import { ProgramUI } from "./ui.js";
 import { ShopUI } from "./shop-ui.js";
+import { ChipTune } from "./music.js";
 
 // How long to pause after each kind of engine event, in milliseconds.
 const DELAYS = {
@@ -57,6 +58,54 @@ const shop = new ShopUI({
     updateStatus();
   },
 });
+
+// --- Music ---------------------------------------------------------------------
+//
+// The volume and mute setting are remembered in localStorage. Browsers don't
+// let a page make sound until you've clicked or pressed a key, so the music
+// starts on your first click or key press.
+
+const music = new ChipTune();
+window.music = music; // try music.step or music.setVolume(1) in the console
+const muteBtn = document.getElementById("mute-btn");
+const volumeEl = document.getElementById("volume");
+
+music.setVolume(Number(localStorage.getItem("musicVolume") ?? 50) / 100);
+music.setMuted(localStorage.getItem("musicMuted") === "true");
+showMusicControls();
+
+function showMusicControls() {
+  const silent = music.muted || music.volume === 0;
+  muteBtn.textContent = silent ? "🔇" : "🔊";
+  muteBtn.title = music.muted ? "Unmute music (M)" : "Mute music (M)";
+  muteBtn.setAttribute("aria-pressed", String(music.muted));
+  volumeEl.value = Math.round(music.volume * 100);
+}
+
+function toggleMute() {
+  music.setMuted(!music.muted);
+  localStorage.setItem("musicMuted", music.muted);
+  music.start();
+  showMusicControls();
+}
+
+muteBtn.addEventListener("click", toggleMute);
+volumeEl.addEventListener("input", () => {
+  music.setVolume(volumeEl.value / 100);
+  // Moving the slider means you want to hear it.
+  if (music.muted && music.volume > 0) {
+    music.setMuted(false);
+    localStorage.setItem("musicMuted", "false");
+  }
+  localStorage.setItem("musicVolume", volumeEl.value);
+  music.start();
+  showMusicControls();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "m" || e.key === "M") toggleMute();
+});
+window.addEventListener("pointerdown", () => music.start(), { once: true });
+window.addEventListener("keydown", () => music.start(), { once: true });
 
 // Everything that changes during one game lives in this object, so starting
 // a new game is just "make a fresh one".
