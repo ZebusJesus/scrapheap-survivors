@@ -12,11 +12,14 @@
 import { REGISTER_COUNT, uTurn } from "./constants.js";
 import { cardInfo } from "./deck.js";
 import { moveOneSquare, rotateRobot, checkCheckpoint, respawnRobot } from "./robot.js";
+import { runBoardElements } from "./elements.js";
 
 // Runs every register for every robot. Yields events like:
 //   { type: "register", register }     a new register starts
 //   { type: "card", robot, card }      a robot reveals its card
 //   { type: "step" | "turn", robot }   a robot moved or turned
+//   { type: "belts" | "gears" }        the factory floor moved robots
+//   { type: "lasers", beams }          lasers fired (beams are for drawing)
 //   { type: "message", text }          something to show in the log
 //   { type: "win", robot }             someone touched the final checkpoint
 export function* runProgram(game) {
@@ -38,7 +41,10 @@ export function* runProgram(game) {
       yield* playCard(robot, board, robots, card);
     }
 
-    // At the end of each register, robots touch checkpoints.
+    // Then the factory floor acts: belts, gears, lasers.
+    yield* runBoardElements(game);
+
+    // Finally, robots touch checkpoints.
     for (const robot of robots) {
       if (robot.destroyed) continue;
       const message = checkCheckpoint(robot, board);
@@ -81,7 +87,7 @@ export function rebuildRobots(game) {
   for (const robot of game.robots) {
     if (!robot.destroyed) continue;
     respawnRobot(robot, game.board, game.robots);
-    messages.push(`${robot.name} is rebuilt at its last checkpoint.`);
+    messages.push(`${robot.name} is rebuilt at its last checkpoint with ${robot.damage} damage.`);
   }
   return messages;
 }

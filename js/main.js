@@ -2,7 +2,7 @@
 //   1. deal cards   2. everyone programs registers   3. run the programs
 //   4. clean up (discard cards, rebuild destroyed robots)   5. next round
 
-import { DIR_NAMES, HAND_SIZE, REGISTER_COUNT } from "./constants.js";
+import { DIR_NAMES, MAX_DAMAGE, REGISTER_COUNT } from "./constants.js";
 import { LEVELS } from "./levels.js";
 import { Board } from "./board.js";
 import { Robot } from "./robot.js";
@@ -13,7 +13,11 @@ import { Renderer } from "./renderer.js";
 import { ProgramUI } from "./ui.js";
 
 // How long to pause after each kind of engine event, in milliseconds.
-const DELAYS = { register: 300, card: 220, step: 220, turn: 220, message: 120, win: 0 };
+const DELAYS = {
+  register: 300, card: 220, step: 220, turn: 220,
+  belts: 300, gears: 300, lasers: 450,
+  message: 120, win: 0,
+};
 
 // The robots in this game. The first one is yours; the rest are bots.
 const ROBOT_SETUP = [
@@ -69,10 +73,20 @@ function updateStatus() {
         <span class="dot" style="background:${robot.color}"></span>
         <span class="name">${robot.name}${robot.isBot ? "" : " (you)"}</span>
         <span class="detail">${flag} · ${state}</span>
+        <span class="damage" title="${robot.damage} damage">${damagePips(robot.damage)}</span>
       `;
       return li;
     })
   );
+}
+
+// A row of 10 little boxes, filled in for each point of damage.
+function damagePips(damage) {
+  let html = "";
+  for (let i = 0; i < MAX_DAMAGE; i++) {
+    html += `<i class="${i < damage ? "hit" : ""}"></i>`;
+  }
+  return html;
 }
 
 // A Promise that resolves after `ms` milliseconds, so we can `await` a pause.
@@ -83,7 +97,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function startRound() {
   game.round++;
   for (const robot of robots) {
-    robot.hand = game.deck.draw(HAND_SIZE);
+    robot.hand = game.deck.draw(robot.handSize);
     robot.registers = new Array(REGISTER_COUNT).fill(null);
     if (robot.isBot) chooseRandomProgram(robot);
   }
@@ -108,12 +122,16 @@ async function runRound() {
       log(`${event.robot.name} plays ${cardInfo(event.card).label} (${event.card.priority}).`);
     }
     if (event.type === "message") log(event.text);
+    if (event.type === "belts") log(event.express ? "Express belts move." : "Conveyor belts move.");
+    if (event.type === "gears") log("Gears turn.");
+    if (event.type === "lasers") renderer.beams = event.beams;
     if (event.type === "win") {
       log(`🏁 ${event.robot.name} touched every checkpoint in ${game.round} rounds!`);
       game.over = true;
     }
     updateStatus();
     await sleep(DELAYS[event.type]);
+    renderer.beams = []; // beams only flash briefly
   }
 
   renderer.activeRobot = null;

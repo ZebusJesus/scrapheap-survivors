@@ -1,4 +1,6 @@
-import { DX, DY, REGISTER_COUNT, turnLeft, turnRight, uTurn } from "./constants.js";
+import {
+  DX, DY, REGISTER_COUNT, HAND_SIZE, RESPAWN_DAMAGE, turnLeft, turnRight, uTurn,
+} from "./constants.js";
 
 // A Robot stores its own state. Rules that involve the board
 // (walls, pits) live in the functions below, which take the board as input.
@@ -15,6 +17,7 @@ export class Robot {
 
     this.nextCheckpoint = 1;
     this.destroyed = false;
+    this.damage = 0;
 
     // Cards dealt this round, and the cards programmed into each register.
     this.hand = [];
@@ -26,6 +29,14 @@ export class Robot {
     this.y = this.spawn.y;
     this.dir = this.spawn.dir;
     this.destroyed = false;
+    this.damage = RESPAWN_DAMAGE;
+  }
+
+  // Each point of damage means one fewer card dealt.
+  // (Never fewer than the number of registers, for now. Milestone 5 adds
+  // "locked" registers, which is what really happens at high damage.)
+  get handSize() {
+    return Math.max(REGISTER_COUNT, HAND_SIZE - this.damage);
   }
 
   get programIsFull() {

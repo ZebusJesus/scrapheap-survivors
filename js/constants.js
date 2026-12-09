@@ -25,8 +25,27 @@ export function uTurn(dir) { return (dir + 2) % 4; }
 export const TILE = {
   FLOOR: ".",
   PIT: "O",
+  GEAR_LEFT: "L",  // turns robots 90° anticlockwise
+  GEAR_RIGHT: "R", // turns robots 90° clockwise
   // Checkpoints are the digits "1" to "9". See Board.checkpointAt().
 };
+
+// Conveyor belt characters, and the direction each one carries robots.
+// Normal belts move 1 square per register; express belts move 2.
+export const BELTS = {
+  "^": { dir: NORTH, express: false },
+  ">": { dir: EAST, express: false },
+  "v": { dir: SOUTH, express: false },
+  "<": { dir: WEST, express: false },
+  "N": { dir: NORTH, express: true },
+  "E": { dir: EAST, express: true },
+  "S": { dir: SOUTH, express: true },
+  "W": { dir: WEST, express: true },
+};
+
+// Damage rules.
+export const MAX_DAMAGE = 10;     // this much damage destroys a robot
+export const RESPAWN_DAMAGE = 2;  // rebuilt robots start with this much
 
 // Size of one board square, in canvas pixels.
 export const TILE_SIZE = 50;

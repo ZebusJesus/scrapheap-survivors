@@ -112,6 +112,22 @@ kbd {
   color: var(--muted);
 }
 
+.robots .damage {
+  grid-column: 2;
+  display: flex;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.robots .damage i {
+  width: 10px;
+  height: 6px;
+  border-radius: 1px;
+  background: #3a404c;
+}
+
+.robots .damage i.hit { background: #e04848; }
+
 #log {
   margin: 0;
   padding-left: 20px;
