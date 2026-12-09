@@ -1,37 +1,42 @@
 // Entry point: sets up the game and runs the round loop:
-//   1. deal cards   2. everyone programs registers   3. run the programs
-//   4. end of round: repairs, rebuild destroyed robots, discard cards
+//   1. everyone earns power, the shop rolls new offers, bots go shopping
+//   2. deal cards; bots think up their programs; you program yours (and shop)
+//   3. run the programs
+//   4. end of round: repairs, rebuild wrecked robots, discard cards
 //   5. game over? show the result. Otherwise, next round.
 
-import { DIR_NAMES, MAX_DAMAGE, STARTING_LIVES } from "./constants.js";
+import { DIR_NAMES, MAX_DAMAGE, STARTING_LIVES, POWER_PER_ROUND } from "./constants.js";
 import { LEVELS } from "./levels.js";
 import { Board } from "./board.js";
 import { Robot } from "./robot.js";
 import { Deck, cardInfo } from "./deck.js";
 import { runProgram, endOfRound } from "./engine.js";
-import { chooseRandomProgram } from "./ai.js";
+import { DIFFICULTIES, chooseProgram, chooseUpgrades } from "./ai.js";
+import { UPGRADES, rollOffers } from "./upgrades.js";
 import { Renderer } from "./renderer.js";
 import { ProgramUI } from "./ui.js";
+import { ShopUI } from "./shop-ui.js";
 
 // How long to pause after each kind of engine event, in milliseconds.
 const DELAYS = {
   register: 300, card: 220, step: 220, turn: 220,
-  belts: 300, gears: 300, lasers: 450,
+  belts: 300, gears: 300, lasers: 450, charge: 250,
   message: 120, win: 0,
 };
 
-// The robots in this game. The first one is yours; the rest are bots.
+// The junkbots in this game. The first one is yours; the rest are bots.
 const ROBOT_SETUP = [
   { name: "Sprocket", color: "#e8613c" },
-  { name: "Bolt", color: "#3c8de8", bot: true },
-  { name: "Ratchet", color: "#b55de0", bot: true },
-  { name: "Widget", color: "#e0c341", bot: true },
+  { name: "Rusty", color: "#4f9be0", bot: true },
+  { name: "Clank", color: "#a46ad8", bot: true },
+  { name: "Fizz", color: "#d9c04a", bot: true },
 ];
 
 const board = new Board(LEVELS[0]);
 const renderer = new Renderer(document.getElementById("board"), board);
 const robotListEl = document.getElementById("robots");
 const logEl = document.getElementById("log");
+const startScreenEl = document.getElementById("start-screen");
 const gameOverEl = document.getElementById("game-over");
 
 const ui = new ProgramUI({
@@ -42,13 +47,57 @@ const ui = new ProgramUI({
   onRun: runRound,
 });
 
-document.getElementById("play-again").addEventListener("click", newGame);
+const shop = new ShopUI({
+  offersEl: document.getElementById("offers"),
+  ownedEl: document.getElementById("owned"),
+  powerEl: document.getElementById("power"),
+  onBuy: (robot, id) => {
+    log(`${robot.name} bolts on ${UPGRADES[id].icon} ${UPGRADES[id].name}.`);
+    ui.render(); // Extra Memory etc. can change what the program panel shows
+    updateStatus();
+  },
+});
 
 // Everything that changes during one game lives in this object, so starting
 // a new game is just "make a fresh one".
 let game;
 
-function newGame() {
+// --- Start screen ------------------------------------------------------------
+
+document.getElementById("story").textContent = board.story;
+
+// One radio button per difficulty. The last choice is remembered in the
+// browser's localStorage, so it's still picked next time you visit.
+const savedDifficulty = localStorage.getItem("difficulty") ?? "normal";
+document.getElementById("difficulty-options").replaceChildren(
+  ...Object.entries(DIFFICULTIES).map(([id, d]) => {
+    const label = document.createElement("label");
+    label.className = "difficulty-option";
+    label.innerHTML = `
+      <input type="radio" name="difficulty" value="${id}" ${id === savedDifficulty ? "checked" : ""}>
+      <span><strong>${d.label}</strong><small>${d.description}</small></span>
+    `;
+    return label;
+  })
+);
+
+function showStartScreen() {
+  gameOverEl.hidden = true;
+  startScreenEl.hidden = false;
+  ui.setEnabled(false);
+  shop.setEnabled(false);
+}
+
+document.getElementById("start-btn").addEventListener("click", () => {
+  const difficulty = document.querySelector('input[name="difficulty"]:checked').value;
+  localStorage.setItem("difficulty", difficulty);
+  startScreenEl.hidden = true;
+  newGame(difficulty);
+});
+
+document.getElementById("play-again").addEventListener("click", showStartScreen);
+
+function newGame(difficulty) {
   const robots = ROBOT_SETUP.map((setup, i) => {
     const robot = new Robot({ ...setup, ...board.starts[i] });
     robot.isBot = Boolean(setup.bot);
@@ -59,17 +108,18 @@ function newGame() {
     robots,
     player: robots[0],
     deck: new Deck(),
+    difficulty,
     round: 0,
     winner: null,
     over: false,
   };
   // Handy for learning and debugging: open the browser's DevTools console
-  // (F12) and type `game` to look inside, e.g. game.player.damage = 6
+  // (F12) and type `game` to look inside, e.g. game.player.power = 20
   window.game = game;
 
-  gameOverEl.hidden = true;
   logEl.replaceChildren();
-  log(`Welcome to ${board.name}. Reach checkpoints 1, 2 and 3 in order before the bots do.`);
+  const parts = board.parts.map((p) => `${p.icon} ${p.name}`).join(", then the ");
+  log(`${DIFFICULTIES[difficulty].label} junkbots. Grab the ${parts}!`);
   startRound();
 }
 
@@ -82,26 +132,32 @@ function log(message) {
 }
 
 function updateStatus() {
+  if (!game) return;
   const total = board.checkpointCount;
   document.getElementById("round").textContent = game.round;
   robotListEl.replaceChildren(
     ...game.robots.map((robot) => {
       const li = document.createElement("li");
       if (robot.out) li.className = "out";
-      const flag = robot.nextCheckpoint > total ? "🏁 finished" : `next flag ${robot.nextCheckpoint}/${total}`;
+      const goal = robot.nextCheckpoint > total
+        ? "🏁 fully repaired"
+        : `needs ${board.partName(robot.nextCheckpoint)} (${robot.nextCheckpoint}/${total})`;
       let state = `(${robot.x}, ${robot.y}) ${DIR_NAMES[robot.dir]}`;
-      if (robot.destroyed) state = "destroyed";
+      if (robot.destroyed) state = "wrecked";
       if (robot.out) state = "out of the game";
       const hearts = "♥".repeat(robot.lives) + "♡".repeat(STARTING_LIVES - robot.lives);
+      const icons = [...robot.upgrades].map((id) => UPGRADES[id].icon).join("");
       li.innerHTML = `
         <span class="dot" style="background:${robot.color}"></span>
-        <span class="name">${robot.name}${robot.isBot ? "" : " (you)"}<span class="lives" title="${robot.lives} lives">${hearts}</span></span>
-        <span class="detail">${flag} · ${state}</span>
+        <span class="name">${robot.name}${robot.isBot ? "" : " (you)"}<span class="lives" title="${robot.lives} lives">${hearts}</span><span class="bot-power" title="Power points">⚡${robot.power}</span></span>
+        <span class="detail">${goal} · ${state}</span>
         <span class="damage" title="${robot.damage} damage">${damagePips(robot.damage)}</span>
+        ${icons ? `<span class="upgrades" title="${[...robot.upgrades].map((id) => UPGRADES[id].name).join(", ")}">${icons}</span>` : ""}
       `;
       return li;
     })
   );
+  shop.render();
 }
 
 // A row of 10 little boxes, filled in for each point of damage.
@@ -126,15 +182,24 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function startRound() {
   game.round++;
+  log(`Round ${game.round}: everyone earns ⚡${POWER_PER_ROUND}. Program your robot.`);
+
   for (const robot of game.robots) {
     if (robot.out) continue;
+    robot.power += POWER_PER_ROUND;
+    rollOffers(robot);
+    if (robot.isBot) {
+      for (const name of chooseUpgrades(robot, game.difficulty)) log(`${robot.name} bolts on ${name}.`);
+    }
     // Locked registers still hold last round's cards (see endOfRound).
     robot.hand = game.deck.draw(robot.handSize);
-    if (robot.isBot) chooseRandomProgram(robot);
+  }
+  // Bots think AFTER everyone has their cards and upgrades.
+  for (const robot of game.robots) {
+    if (robot.isBot && !robot.out) chooseProgram(robot, game, game.difficulty);
   }
 
   const { player } = game;
-  log(`Round ${game.round}: program your robot.`);
   if (player.lockedCount > 0) {
     const first = player.registers.length - player.lockedCount + 1;
     const which = player.lockedCount === 1 ? `Register ${first} is` : `Registers ${first}–5 are`;
@@ -142,15 +207,23 @@ function startRound() {
   }
   ui.setRobot(player);
   ui.setEnabled(true);
+  shop.setRobot(player);
+  shop.setEnabled(true);
   updateStatus();
 }
 
 async function runRound() {
   ui.setEnabled(false);
+  shop.setEnabled(false);
+  // Remember which game this round belongs to. If a new game starts while
+  // we're still animating, this old round must stop, not carry on in the
+  // new game.
+  const thisGame = game;
 
   // Step through the engine's events one at a time, pausing after each so
   // the renderer has time to animate the change.
   for (const event of runProgram(game)) {
+    if (game !== thisGame) return;
     if (event.type === "register") {
       ui.highlight(event.register);
       log(`— Register ${event.register + 1} —`);
@@ -160,17 +233,19 @@ async function runRound() {
       log(`${event.robot.name} plays ${cardInfo(event.card).label} (${event.card.priority}).`);
     }
     if (event.type === "message") log(event.text);
-    if (event.type === "belts") log(event.express ? "Express belts move." : "Conveyor belts move.");
-    if (event.type === "gears") log("Gears turn.");
+    if (event.type === "belts") log(event.express ? "Express belts clatter along." : "Conveyor belts creak along.");
+    if (event.type === "gears") log("Old gears grind round.");
     if (event.type === "lasers") renderer.beams = event.beams;
+    if (event.type === "charge") renderer.sparks(event.robot);
     if (event.type === "win") {
-      log(`🏁 ${event.robot.name} touched every checkpoint!`);
+      log(`🏁 ${event.robot.name} has every part and is fully repaired!`);
       game.winner = event.robot;
     }
     updateStatus();
     await sleep(DELAYS[event.type]);
     renderer.beams = []; // beams only flash briefly
   }
+  if (game !== thisGame) return;
 
   renderer.activeRobot = null;
   ui.highlight(-1);
@@ -188,29 +263,31 @@ function endRound() {
   if (!game.over) startRound();
 }
 
-// The game ends when someone reaches the last checkpoint, when you run out
-// of lives, or when you're the last robot still in the game.
+// The game ends when someone collects the last part, when you run out
+// of lives, or when you're the last robot still ticking.
 function checkGameOver() {
   const { player, winner, round } = game;
   const rounds = `${round} round${round === 1 ? "" : "s"}`;
   const stillIn = game.robots.filter((r) => !r.out);
 
   if (winner === player) {
-    showGameOver("You win! 🏁", `${player.name} touched every checkpoint in ${rounds}.`);
+    showGameOver("You survived! 🏁", `${player.name} scavenged every part and is good as new after ${rounds}.`);
   } else if (winner) {
-    showGameOver(`${winner.name} wins`, `${winner.name} reached the last checkpoint first, after ${rounds}. Better luck next time!`);
+    showGameOver(`${winner.name} got there first`, `${winner.name} grabbed the last ${board.partName(board.checkpointCount)} after ${rounds}. ${player.name} will have to keep rummaging. Better luck next time!`);
   } else if (player.out) {
-    showGameOver("Out of lives", `${player.name} was destroyed ${STARTING_LIVES} times and is out of the game after ${rounds}.`);
+    showGameOver("Rusted out", `${player.name} was wrecked ${STARTING_LIVES} times and is now part of the scrapheap, after ${rounds}.`);
   } else if (stillIn.length === 1) {
-    showGameOver("Last robot standing! 🏆", `Every bot ran out of lives. ${player.name} wins after ${rounds}.`);
+    showGameOver("Last bot ticking! 🏆", `Every other junkbot has rusted out. ${player.name} survives after ${rounds}.`);
   } else {
     return;
   }
   game.over = true;
   ui.setEnabled(false);
+  shop.setEnabled(false);
 }
 
 // --- Go! -----------------------------------------------------------------
 
-renderer.start(() => game.robots);
-newGame();
+// Before the first game there are no robots, so draw an empty junkyard.
+renderer.start(() => game?.robots ?? []);
+showStartScreen();

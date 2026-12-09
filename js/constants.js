@@ -27,7 +27,8 @@ export const TILE = {
   PIT: "O",
   GEAR_LEFT: "L",  // turns robots 90° anticlockwise
   GEAR_RIGHT: "R", // turns robots 90° clockwise
-  // Checkpoints are the digits "1" to "9". See Board.checkpointAt().
+  CHARGER: "P",    // charging pad: +1 power point after each register you end on it
+  // Parts to scavenge are the digits "1" to "9". See Board.checkpointAt().
 };
 
 // Conveyor belt characters, and the direction each one carries robots.
@@ -47,6 +48,12 @@ export const BELTS = {
 export const MAX_DAMAGE = 10;     // this much damage destroys a robot
 export const RESPAWN_DAMAGE = 2;  // rebuilt robots start with this much
 export const STARTING_LIVES = 3;  // destroyed this many times = out of the game
+
+// Power points pay for upgrades. Every robot earns this many each round
+// and keeps any it doesn't spend.
+export const POWER_PER_ROUND = 1;
+export const POWER_PER_CHARGE = 1; // extra, for ending a register on a charger
+export const SHOP_OFFERS = 3;      // upgrades offered to each robot per round
 
 // Size of one board square, in canvas pixels.
 export const TILE_SIZE = 50;

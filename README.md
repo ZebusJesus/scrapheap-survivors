@@ -1,6 +1,10 @@
-# Gearbot Gauntlet
+# Scrapheap Survivors
 
-A browser game, built as a learning exercise, about programming factory robots to race between checkpoints. It's written in plain HTML5 Canvas and JavaScript, with no framework and no build step.
+*Little robots. One big junkyard. Scavenge to survive.*
+
+Deep in the scrapheap, a few little robots are still ticking. Their batteries are fading and their gears are grinding. To keep running, each needs three parts: a **🔋 Battery**, a **⚙️ Gearbox** and a **🧠 Brain Chip**. There's only one of each left that works. Program your junkbot, bolt on upgrades, and scavenge the parts in order before the other junkbots do.
+
+A browser game built as a learning exercise. It's written in plain HTML5 Canvas and JavaScript, with no framework and no build step.
 
 ## Running it
 
@@ -14,85 +18,108 @@ Then open http://localhost:8080.
 
 > **Why a server?** The game uses ES modules (`<script type="module">` and `import`). For security reasons, browsers won't load modules from a `file://` path, so double-clicking `index.html` won't work. `serve.js` is a ~50-line static file server with no dependencies.
 
+## How to play
+
+**Start screen.** Pick how clever the other junkbots are:
+
+| Difficulty | How the bots think |
+|---|---|
+| Easy | Try 8 random programs, keep the best, and don't mind getting hurt. They rarely shop. |
+| Normal | Try 40 programs and avoid the worst dangers. They buy a random upgrade they can afford. |
+| Hard | Try 300 programs, dodge lasers and pits, value charging pads, and buy upgrades wisely (even saving up). |
+
+**Each round:**
+
+1. Every robot earns **⚡1 power point**. Unspent points carry over.
+2. The **Junk Shop** offers you 3 random upgrades you don't own yet. Buy any you can afford, any time before you press Run.
+3. You're dealt 9 cards. Click cards (or press `1`–`9`) to fill your 5 registers in order. Click a register (or press Backspace) to take a card back.
+4. Press **Run program** (or Enter).
+
+In each register, every robot's card is revealed and the **highest priority goes first**. Driving into another robot **pushes** it (and anything behind it). Junk in the way stops the whole push, and pushed robots can be shoved into sludge pits or off the edge.
+
+After all robots have played a register, the junkyard acts, in this order:
+
+1. **Express belts** (gold) move robots 1 square.
+2. **All belts** (grey and gold) move robots 1 square, so express belts move 2 per register. Belt corners turn robots too.
+3. **Old gears** turn robots 90°: green arrow anticlockwise, red arrow clockwise.
+4. **Lasers** fire. Busted security lasers (dotted red lines) and every robot's forward laser hit the first robot in their path.
+5. **Charging pads** ⚡ give +1 power point to any robot standing on them.
+6. **Parts** are picked up if they're the one you need next.
+
+**Damage.** Each point means one fewer card next round. From 5 damage your last registers **lock** and keep last round's card. At 10 damage you fall apart. Ending a round on a part's square repairs 1 damage.
+
+**Lives and rebuilding.** Every robot has 3 lives. Sink into **sludge** and you're rebuilt **back at your starting square** (your parts are kept). Fall off the edge or fall apart, and you're rebuilt at the last part you collected.
+
+**Winning.** Collect all three parts first, or be the last junkbot still ticking.
+
+## Upgrades
+
+| Upgrade | Kind | Cost | Effect |
+|---|---|---|---|
+| 🛡️ Scrap Armour | Defence | ⚡4 | Ignore the first point of damage each register |
+| 🧲 Magnet Boots | Defence | ⚡3 | Other robots can't push you |
+| 🔧 Repair Kit | Defence | ⚡3 | Repair 1 extra damage every round |
+| 💥 Double Laser | Weapon | ⚡4 | Your laser deals 2 damage |
+| 🔙 Rear Laser | Weapon | ⚡3 | You also fire backwards |
+| 🐏 Ram Plate | Weapon | ⚡2 | Robots you push take 1 damage |
+| 🚀 Hover Jets | Movement | ⚡5 | Float over sludge pits |
+| 🧭 Gyro Stabiliser | Movement | ⚡2 | Gears and belt corners don't turn you |
+| 💾 Extra Memory | Brains | ⚡4 | 1 extra card every round |
+| ⏱️ Overclock Chip | Brains | ⚡2 | +100 priority on every card |
+
 ## Project layout
 
 | File | What it does |
 |---|---|
-| `index.html` | Page structure: the canvas plus the side panel |
-| `css/style.css` | Styles |
-| `js/main.js` | Entry point and round loop: deal → program → run → clean up → next round |
-| `js/constants.js` | Directions, turning helpers, tile characters, card types |
-| `js/levels.js` | Board layouts stored as **data** (strings plus a wall list) |
-| `js/board.js` | `Board` class: what's on each square, and whether a wall blocks a move |
-| `js/robot.js` | `Robot` class plus movement with pushing, rotation, checkpoints and respawning |
-| `js/ai.js` | How bots choose their programs (random for now) |
+| `index.html` | Page structure: canvas, start/game-over screens, program area, shop, side panel |
+| `css/style.css` | The rusty junkyard look |
+| `js/main.js` | Entry point and round loop: power → shop → deal → program → run → clean up |
+| `js/constants.js` | Directions, tiles, belts, damage and power rules, card types |
+| `js/levels.js` | The junkyard layout, story and part names, stored as **data** |
+| `js/board.js` | `Board` class: what's on each square, and whether junk blocks a move |
+| `js/robot.js` | `Robot` class plus movement, pushing, damage, upgrades checks, respawning |
 | `js/deck.js` | Builds the 84-card deck, shuffles it, deals hands, reshuffles discards |
 | `js/engine.js` | Runs everyone's program, register by register, as a **generator** |
-| `js/elements.js` | The factory floor after each register: belts, gears, lasers |
+| `js/elements.js` | The junkyard after each register: belts, gears, lasers |
+| `js/upgrades.js` | The upgrade catalogue and the shop (offers, buying) |
+| `js/ai.js` | Bot brains: difficulty levels, trying programs, path distances, shopping |
 | `js/ui.js` | The hand and register slots: clicking and keyboard shortcuts |
-| `js/renderer.js` | All canvas drawing, plus smooth animation. It never changes game state |
+| `js/shop-ui.js` | The Junk Shop panel |
+| `js/renderer.js` | All canvas drawing and animation. It never changes game state |
 | `serve.js` | Local dev server |
 
-## How to play (so far)
-
-Each round you're dealt 9 cards. Click cards (or press `1`–`9`) to fill your 5 registers in order. Click a register (or press Backspace) to take a card back. Then press **Run program** (or Enter) and watch your robot carry it out. Touch checkpoints 1, 2 and 3 in order, before the three bots do, to win.
-
-In each register, every robot's card is revealed and the **highest priority goes first**. Driving into another robot **pushes** it (and anything behind it). A wall anywhere along the line stops the whole push, and pushed robots can be shoved into pits or off the board.
-
-After all robots have played a register, the factory floor acts, in this order:
-
-1. **Express belts** (gold) move robots 1 square.
-2. **All belts** (blue and gold) move robots 1 square. Express belts therefore move 2 per register. A belt that carries a robot round a corner turns it too.
-3. **Gears** turn robots 90°: green arrow anticlockwise, red arrow clockwise.
-4. **Lasers** fire. Wall lasers (dotted red lines) and every robot's forward laser hit the first robot in their path for 1 damage.
-5. **Checkpoints** count.
-
-Each point of damage means one fewer card next round, and 10 damage destroys the robot. Rebuilt robots start with 2 damage.
-
-**Locked registers.** From 5 damage your last registers lock: at 5 damage register 5 locks, at 6 damage registers 4–5, and so on up to 9 damage, when all five are locked. A locked register keeps last round's card and you can't change it, so a bad card can haunt you. Ending a round on any checkpoint repairs 1 damage.
-
-**Lives.** Every robot has 3 lives. Each time it's destroyed (10 damage, a pit or the board edge) it loses one, and with none left it's out of the game.
-
-**Where you're rebuilt.** Fall into a **pit** and you go all the way **back to your starting square**. Your checkpoint progress is kept, but you have to drive back. Any other destruction (the board edge, 10 damage) rebuilds you at the last checkpoint you reached. If that square is taken, you're placed on the nearest free square.
-
-**Winning.** Touch the last checkpoint first, or be the last robot still in the game. Run out of lives, or let a bot finish first, and you lose.
-
-### Ideas worth noticing
+## Ideas worth noticing
 
 - **Directions are numbers 0–3.** Turning becomes arithmetic: `(dir + 1) % 4` turns right. The `DX`/`DY` arrays convert a direction into a step on the grid.
-- **Walls sit on edges, not squares.** A move is blocked if there's a wall on *our* side of the edge or on the *neighbour's* side facing back (`Board.isBlocked`).
-- **Movement goes one square at a time.** A "move 3" checks walls and pits after every step, so a robot stops at the first obstacle.
-- **Rules and drawing are kept apart.** `robot.js` and `board.js` know nothing about the canvas, and `renderer.js` only reads state. That split matters later when the game resolves a whole program and animates it afterwards.
-- **Levels are data.** To design a new board, edit the strings in `levels.js`: `.` is floor, `O` is a pit, `1`–`9` are checkpoints, `^ > v <` are belts, `N E S W` are express belts and `L R` are gears. Lasers are a separate list.
-- **The engine is a generator (`function*`).** It works out the rules from top to bottom and `yield`s an event each time something visible happens. `main.js` loops over those events with `for...of`, pausing (`await sleep(...)`) after each one, so the rules never have to know about timing or animation.
-- **Animation is "where it is" vs "where it's drawn".** The game moves a robot instantly. Each frame, the renderer slides the *drawn* position a fraction of the way towards the real one, which gives a smooth glide that slows as it arrives. Destroyed robots fade and shrink out.
-- **Pushing is a chain.** `moveOneSquare` first walks forward to collect every robot in the line and checks each edge for walls. Only if the whole chain can move does everyone move. "Check everything, then act" avoids half-finished moves.
-- **Respawning searches in rings.** If your spawn square is taken, `respawnRobot` tries every square 1 step away, then 2, and so on (Manhattan distance), and picks the first free, safe one.
-- **Belts move everyone at once.** `runConveyors` first *plans* every robot's move, then cancels the ones that clash (two robots aiming at one square, a head-on swap, or a robot in the way that isn't moving), and repeats until nothing changes. Only then does anyone move. Cancelled moves are collected and removed together, so both robots in a clash are stopped, not just the first one checked.
-- **Lasers are traced, then applied.** Every beam is followed square by square (`traceBeam`) before any damage is dealt, so all lasers fire "at the same time". The beam data goes to the renderer, which flashes it briefly.
-- **The numbers line up.** You're dealt `9 − damage` cards and `damage − 4` registers are locked, so from 5 damage the cards you're dealt always exactly fill the unlocked registers. Both are computed from `damage` (`handSize`, `lockedCount` in `robot.js`) rather than stored, so they can never get out of step.
-- **One object holds a whole game.** Everything that changes during play lives in the `game` object in `main.js`. "Play again" just builds a new one. It's also exposed as `window.game`: press F12, open the Console, and try `game.player.damage = 6` to experiment.
-- **`const` order matters.** `LOCK_DAMAGE` in `constants.js` is calculated from `HAND_SIZE`, so it must come *after* it in the file. Using a `const` before its line throws `Cannot access ... before initialization`.
-- **Card data isn't copied onto every card.** Each card is just `{ id, type, priority }`. Its label, icon and movement come from `CARD_TYPES`, so changing a card type in one place changes every copy.
+- **Walls sit on edges, not squares.** A move is blocked if there's junk on *our* side of the edge or on the *neighbour's* side facing back (`Board.isBlocked`).
+- **Rules and drawing are kept apart.** `robot.js`, `board.js`, `engine.js` and `elements.js` know nothing about the canvas, and `renderer.js` only reads state. That split is also what lets the bots run the real rules "in their head" (see below).
+- **Levels are data.** To design a new yard, edit the strings in `levels.js`: `.` dirt, `O` sludge, `1`–`9` parts, `P` charging pad, `^ > v <` belts, `N E S W` express belts, `L R` gears. Lasers, junk walls, starts, parts and the story are separate lists.
+- **The engine is a generator (`function*`).** It works out the rules from top to bottom and `yield`s an event each time something visible happens. `main.js` loops over those events, pausing after each one, so the rules never have to know about timing or animation.
+- **Bots think by simulating.** `ai.js` copies the bot (`robot.clone()`), runs the *same* `runProgram` engine on the copy with a random program, and scores where the copy ends up. It repeats 8, 40 or 300 times and keeps the best program. Because the rules and the drawing are separate, the engine runs instantly with no animation. A whole round of Hard thinking takes about 10 ms.
+- **Breadth-first search for distances.** To score "how close am I to the next part?", `ai.js` spreads outwards from each part one step at a time, going round junk and (unless hovering) sludge. It's worked out once per part and cached in a `Map`.
+- **Upgrades are flags, effects live with the rules.** Owning an upgrade just puts its id in `robot.upgrades` (a `Set`). Each rule checks for it where it matters, e.g. `robot.has("hover")` in `fallsIntoPit`. The catalogue in `upgrades.js` lists where each effect lives.
+- **All damage goes through one function.** `damageRobot` in `robot.js` handles Scrap Armour and falling apart, whether the damage came from a laser or a Ram Plate. One place to change, one place to get right.
+- **Seeded randomness for art.** The dirt specks and junk scraps use a *seeded* random generator, so they come out the same every frame instead of flickering. The static floor is painted once onto a hidden canvas and copied each frame (`drawImage`), which is much faster than redrawing it.
+- **Pushing is a chain; belts move everyone at once.** Both work out the whole move first, then cancel anything blocked, and only then move anyone. "Check everything, then act" avoids half-finished moves.
+- **The numbers line up.** You're dealt `9 − damage` cards and `damage − 4` registers lock, so from 5 damage your cards exactly fill the open registers. Both are *computed* from `damage`, never stored, so they can't get out of step.
+- **One object holds a whole game.** Everything that changes during play lives in `game` in `main.js`, also exposed as `window.game`. Press F12, open the Console, and try `game.player.power = 20` to go shopping.
+- **`localStorage` remembers settings.** Your last difficulty is saved in the browser and selected next time.
 
-## Roadmap
+## History
 
-1. ✅ Board renders and one robot is driven with the arrow keys (walls, pits, board edge, checkpoints)
-2. ✅ Cards and deck: deal 9 cards, program 5 registers, run the program with animation
-3. ✅ Multiple robots: card priority, pushing, destruction
-4. ✅ Board elements: conveyor belts (normal and express), gears, lasers, damage
-5. ✅ Respawning, locked registers, lives, a win screen
-6. ⬜ AI opponents, a game log, polish
+1. ✅ Board renders and one robot is driven with the arrow keys
+2. ✅ Cards and deck: program 5 registers, animated execution
+3. ✅ Multiple robots: priority, pushing, destruction
+4. ✅ Board elements: conveyor belts, gears, lasers, damage
+5. ✅ Locked registers, lives, game-over screens; sludge sends you back to the start
+6. ✅ Scrapheap Survivors: junkyard theme, power points, charging pads, upgrades shop, bot difficulty levels
 
 ## Try this yourself
 
-- Add a fourth checkpoint to `levels.js`. The game counts checkpoints automatically.
-- Change the `DELAYS` in `main.js` to speed up or slow down how programs play out, or add a "fast" checkbox.
-- Make cards draggable into registers (look up the HTML `draggable` attribute and the `dragstart`/`drop` events).
-- Add a new card type to `CARD_TYPES`, such as "Move 4". What else needs to change? (Hint: nothing!)
-- Make the bots a little less reckless: in `ai.js`, avoid choosing "Back Up" as the first card when the robot is on the bottom row.
-- Change `ROBOT_SETUP` in `main.js` to play against 1 or 2 bots instead of 3.
-- Design your own belt loop in `levels.js`: a ring of belts that carries robots round and round.
-- Add a "double laser" that deals 2 damage. (Hint: give lasers in `levels.js` a `damage` value and use it in `fireLasers`.)
-- Add a repair-station tile (say `+`) that repairs 2 damage instead of 1. Look at the repair step in `endOfRound`.
+- Invent a new upgrade, such as "Tow Hook" (pull a robot behind you) or "Shield Generator". Add it to `UPGRADES`, then check `robot.has("yourId")` wherever its effect belongs.
+- Add a fourth part to `levels.js` (a digit `4` on the map and a fourth entry in `parts`). The game counts parts automatically.
+- Design a second junkyard in `levels.js` and add a level picker to the start screen.
+- Make Hard bots even smarter: in `scoreProgram`, give a bonus for ending next to an opponent they can laser.
+- Change the `DELAYS` in `main.js`, or add a "fast" checkbox.
+- Make cards draggable into registers (the HTML `draggable` attribute and the `dragstart`/`drop` events).
 - Keep a best score: save the fewest rounds you've won in with `localStorage`, and show it on the win screen.

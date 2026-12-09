@@ -41,5 +41,5 @@ http.createServer((req, res) => {
     res.end(data);
   });
 }).listen(PORT, () => {
-  console.log(`Gearbot Gauntlet running at http://localhost:${PORT}`);
+  console.log(`Scrapheap Survivors running at http://localhost:${PORT}`);
 });

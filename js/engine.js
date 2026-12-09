@@ -9,7 +9,7 @@
 // This keeps the rules here easy to read, top to bottom, with no timers or
 // animation code mixed in.
 
-import { REGISTER_COUNT, uTurn } from "./constants.js";
+import { REGISTER_COUNT, POWER_PER_CHARGE, uTurn } from "./constants.js";
 import { cardInfo } from "./deck.js";
 import { moveOneSquare, rotateRobot, checkCheckpoint, respawnRobot } from "./robot.js";
 import { runBoardElements } from "./elements.js";
@@ -18,20 +18,24 @@ import { runBoardElements } from "./elements.js";
 //   { type: "register", register }     a new register starts
 //   { type: "card", robot, card }      a robot reveals its card
 //   { type: "step" | "turn", robot }   a robot moved or turned
-//   { type: "belts" | "gears" }        the factory floor moved robots
+//   { type: "belts" | "gears" }        the junkyard moved robots
 //   { type: "lasers", beams }          lasers fired (beams are for drawing)
 //   { type: "message", text }          something to show in the log
-//   { type: "win", robot }             someone touched the final checkpoint
+//   { type: "charge", robot }          a robot charged up on a charging pad
+//   { type: "win", robot }             someone collected the final part
 export function* runProgram(game) {
   const { board, robots } = game;
 
   for (let r = 0; r < REGISTER_COUNT; r++) {
     yield { type: "register", register: r };
 
+    // Scrap Armour gets a fresh "block" every register.
+    for (const robot of robots) robot.armourUsed = false;
+
     // Highest priority card goes first.
     const order = robots
       .filter((robot) => !robot.destroyed && robot.registers[r])
-      .sort((a, b) => b.registers[r].priority - a.registers[r].priority);
+      .sort((a, b) => priorityOf(b, r) - priorityOf(a, r));
 
     for (const robot of order) {
       // A robot destroyed earlier in this register doesn't get to act.
@@ -41,12 +45,17 @@ export function* runProgram(game) {
       yield* playCard(robot, board, robots, card);
     }
 
-    // Then the factory floor acts: belts, gears, lasers.
+    // Then the junkyard acts: belts, gears, lasers.
     yield* runBoardElements(game);
 
-    // Finally, robots touch checkpoints.
+    // Finally, robots charge up and pick up parts.
     for (const robot of robots) {
       if (robot.destroyed) continue;
+      if (board.isCharger(robot.x, robot.y)) {
+        robot.power += POWER_PER_CHARGE;
+        yield { type: "charge", robot };
+        yield { type: "message", text: `${robot.name} charges up: +${POWER_PER_CHARGE} ⚡ (${robot.power} total).` };
+      }
       const message = checkCheckpoint(robot, board);
       if (message) yield { type: "message", text: message };
       if (robot.nextCheckpoint > board.checkpointCount) {
@@ -55,6 +64,11 @@ export function* runProgram(game) {
       }
     }
   }
+}
+
+// A card's priority for this robot. An Overclock Chip adds 100.
+export function priorityOf(robot, register) {
+  return robot.registers[register].priority + (robot.has("overclock") ? 100 : 0);
 }
 
 // Carry out one card. `yield*` hands each of this generator's events
@@ -81,7 +95,8 @@ function* playCard(robot, board, robots, card) {
 }
 
 // Clean up at the end of a round. Returns log messages.
-//   1. Robots standing on a checkpoint repair 1 damage.
+//   1. Robots standing on a part's square repair 1 damage; a Repair Kit
+//      repairs 1 more, wherever the robot is.
 //   2. Destroyed robots lose a life, then are rebuilt (or are out of the game).
 //   3. Cards go back to the deck, EXCEPT cards in locked registers, which
 //      stay put for next round.
@@ -90,9 +105,14 @@ export function endOfRound(game) {
   const messages = [];
 
   for (const robot of robots) {
-    if (!robot.destroyed && robot.damage > 0 && board.checkpointAt(robot.x, robot.y)) {
+    if (robot.destroyed) continue;
+    if (robot.damage > 0 && board.checkpointAt(robot.x, robot.y)) {
       robot.damage--;
-      messages.push(`${robot.name} repairs 1 damage on a checkpoint.`);
+      messages.push(`${robot.name} patches itself up with scrap from the part pile (−1 damage).`);
+    }
+    if (robot.damage > 0 && robot.has("repairKit")) {
+      robot.damage--;
+      messages.push(`${robot.name}'s Repair Kit fixes 1 damage.`);
     }
   }
 
@@ -103,7 +123,7 @@ export function endOfRound(game) {
       robot.out = true;
       messages.push(`${robot.name} has no lives left and is out of the game!`);
     } else {
-      const where = robot.destroyedBy === "pit" ? "back at the start" : "at its last checkpoint";
+      const where = robot.destroyedBy === "pit" ? "back at the start" : "at its last part";
       respawnRobot(robot, board, robots);
       const lives = `${robot.lives} ${robot.lives === 1 ? "life" : "lives"} left`;
       messages.push(`${robot.name} is rebuilt ${where} with ${robot.damage} damage (${lives}).`);

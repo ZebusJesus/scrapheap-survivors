@@ -3,24 +3,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Gearbot Gauntlet</title>
+  <title>Scrapheap Survivors</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header>
-    <h1>Gearbot Gauntlet</h1>
-    <p class="subtitle">Milestone 5: locked registers, lives, and winning</p>
+    <h1>Scrapheap Survivors</h1>
+    <p class="subtitle">Little robots. One big junkyard. Scavenge to survive.</p>
   </header>
 
   <main>
     <section class="play-area">
       <div class="board-wrap">
-        <!-- The whole board is drawn with JavaScript onto this canvas. -->
+        <!-- The whole junkyard is drawn with JavaScript onto this canvas. -->
         <canvas id="board" width="600" height="600"></canvas>
 
+        <!-- Start screen: story + difficulty. Shown on top of the board. -->
+        <div id="start-screen" class="overlay">
+          <div class="overlay-box">
+            <h2>Scrapheap Survivors</h2>
+            <p id="story" class="story"></p>
+            <fieldset class="difficulty">
+              <legend>How clever are the other junkbots?</legend>
+              <div id="difficulty-options"></div>
+            </fieldset>
+            <button id="start-btn" type="button" class="primary">Start scavenging</button>
+          </div>
+        </div>
+
         <!-- Shown on top of the board when the game ends. -->
-        <div id="game-over" class="game-over" hidden>
-          <div class="game-over-box">
+        <div id="game-over" class="overlay" hidden>
+          <div class="overlay-box">
             <h2 id="game-over-title"></h2>
             <p id="game-over-text"></p>
             <button id="play-again" type="button" class="primary">Play again</button>
@@ -32,8 +45,8 @@
         <div class="program-header">
           <h2>Program</h2>
           <div class="buttons">
-            <button id="clear-btn" type="button">Clear</button>
-            <button id="run-btn" type="button" class="primary">Run program</button>
+            <button id="clear-btn" type="button" disabled>Clear</button>
+            <button id="run-btn" type="button" class="primary" disabled>Run program</button>
           </div>
         </div>
         <ol id="registers" class="registers"></ol>
@@ -41,28 +54,35 @@
         <h2>Hand</h2>
         <div id="hand" class="hand"></div>
       </section>
+
+      <section class="shop">
+        <div class="shop-header">
+          <h2>Junk Shop</h2>
+          <span class="power" id="power" title="Power points">⚡ 0</span>
+        </div>
+        <p class="shop-hint">Three random upgrades turn up each round. Spend power points to bolt them on.</p>
+        <div id="offers" class="offers"></div>
+        <div id="owned" class="owned"></div>
+      </section>
     </section>
 
     <aside class="panel">
       <h2>How to play</h2>
       <p class="help">
-        Click cards in your hand to fill the five registers, in order.
-        Click a register to give its card back. Then press
-        <strong>Run program</strong>. Reach the checkpoints 1, 2, 3 in order.
-        Higher-priority cards go first, and moving into a robot pushes it.
-        After every register, belts carry robots (gold express belts twice),
-        gears turn them, and lasers fire. Damage means fewer cards, and
-        from 5 damage your last registers <strong>lock</strong> with their
-        old cards. Ending a round on a checkpoint repairs 1 damage.
-        10 damage, a pit or the edge costs a life; you have 3.
+        Click cards (or press <kbd>1</kbd>–<kbd>9</kbd>) to fill your five
+        registers, then <strong>Run program</strong> (<kbd>Enter</kbd>).
+        <kbd>⌫</kbd> takes the last card back.
       </p>
-      <ul class="keys">
-        <li><kbd>1</kbd>–<kbd>9</kbd> Pick a card</li>
-        <li><kbd>⌫</kbd> Undo last card</li>
-        <li><kbd>Enter</kbd> Run program</li>
+      <ul class="rules">
+        <li>Grab the <strong>parts</strong> in order: 🔋1, ⚙️2, 🧠3.</li>
+        <li>Higher-priority cards go first. Driving into a robot pushes it.</li>
+        <li>After each register: belts move (gold ones twice), gears turn, lasers fire.</li>
+        <li>You earn ⚡1 each round, plus ⚡1 for every register you end on a <strong>charging pad</strong>.</li>
+        <li>Damage means fewer cards. From 5 damage your last registers <strong>lock</strong>.</li>
+        <li>Sink in sludge and you're sent back to the start. 10 damage or the edge rebuilds you at your last part. You have 3 lives.</li>
       </ul>
 
-      <h2>Robots · round <span id="round">0</span></h2>
+      <h2>Junkbots · round <span id="round">0</span></h2>
       <ul id="robots" class="robots"></ul>
 
       <h2>Log</h2>

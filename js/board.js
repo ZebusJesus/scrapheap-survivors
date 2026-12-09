@@ -11,6 +11,20 @@ export class Board {
     this.height = level.map.length;
     this.width = level.map[0].length;
     this.starts = level.starts;
+    this.story = level.story ?? "";
+
+    // The parts to scavenge, { name, icon }: part 1 is parts[0], and so on.
+    this.parts = level.parts ?? [];
+
+    // Where each part (checkpoint) is: checkpoints[1] = { x, y }.
+    // Worked out once here so nothing has to search the map again.
+    this.checkpoints = [];
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        const cp = this.checkpointAt(x, y);
+        if (cp) this.checkpoints[cp] = { x, y };
+      }
+    }
 
     // Wall-mounted lasers: { x, y, dir } fires from square (x, y) in `dir`.
     this.lasers = (level.lasers ?? []).map((l) => ({ x: l.x, y: l.y, dir: SIDE_TO_DIR[l.fires] }));
@@ -55,15 +69,21 @@ export class Board {
     return t >= "1" && t <= "9" ? Number(t) : 0;
   }
 
-  // How many checkpoints this board has (the highest digit on the map).
+  // How many parts (checkpoints) this board has.
   get checkpointCount() {
-    let max = 0;
-    for (let y = 0; y < this.height; y++) {
-      for (let x = 0; x < this.width; x++) {
-        max = Math.max(max, this.checkpointAt(x, y));
-      }
-    }
-    return max;
+    return Math.max(0, this.checkpoints.length - 1); // index 0 is unused
+  }
+
+  partName(number) {
+    return this.parts[number - 1]?.name ?? `part ${number}`;
+  }
+
+  partIcon(number) {
+    return this.parts[number - 1]?.icon ?? "";
+  }
+
+  isCharger(x, y) {
+    return this.tileAt(x, y) === TILE.CHARGER;
   }
 
   hasWall(x, y, dir) {

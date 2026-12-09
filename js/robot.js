@@ -1,6 +1,6 @@
 import {
   DX, DY, REGISTER_COUNT, HAND_SIZE, RESPAWN_DAMAGE, STARTING_LIVES, LOCK_DAMAGE,
-  turnLeft, turnRight, uTurn,
+  MAX_DAMAGE, turnLeft, turnRight, uTurn,
 } from "./constants.js";
 
 // A Robot stores its own state. Rules that involve the board
@@ -17,10 +17,10 @@ export class Robot {
     this.start = { x, y, dir };
 
     // Where the robot comes back to after being destroyed any other way.
-    // This moves to each checkpoint as the robot reaches it.
+    // This moves to each part (checkpoint) as the robot collects it.
     this.spawn = { x, y, dir };
 
-    // How the robot was last destroyed: "pit", "edge" or "laser".
+    // How the robot was last destroyed: "pit", "edge" or "damage".
     this.destroyedBy = null;
 
     this.nextCheckpoint = 1;
@@ -29,9 +29,19 @@ export class Robot {
     this.lives = STARTING_LIVES;
     this.out = false; // true once all lives are used up
 
+    // Power points, the upgrades bought with them, and this round's shop offers.
+    this.power = 0;
+    this.upgrades = new Set(); // upgrade ids, e.g. "armour"
+    this.offers = [];
+    this.armourUsed = false;   // Scrap Armour blocks 1 damage per register
+
     // Cards dealt this round, and the cards programmed into each register.
     this.hand = [];
     this.registers = new Array(REGISTER_COUNT).fill(null);
+  }
+
+  has(upgradeId) {
+    return this.upgrades.has(upgradeId);
   }
 
   destroy(cause) {
@@ -40,7 +50,7 @@ export class Robot {
   }
 
   // Where this robot will be rebuilt: back at the very start after a pit,
-  // otherwise at the last checkpoint it reached.
+  // otherwise at the last part it collected.
   get respawnPoint() {
     return this.destroyedBy === "pit" ? this.start : this.spawn;
   }
@@ -55,9 +65,10 @@ export class Robot {
     this.damage = RESPAWN_DAMAGE;
   }
 
-  // Each point of damage means one fewer card dealt.
+  // Each point of damage means one fewer card dealt. Extra Memory adds one.
   get handSize() {
-    return Math.max(0, HAND_SIZE - this.damage);
+    const bonus = this.has("memory") ? 1 : 0;
+    return Math.max(0, HAND_SIZE + bonus - this.damage);
   }
 
   // How many registers are locked, counting back from the last one.
@@ -73,6 +84,20 @@ export class Robot {
   get programIsFull() {
     return this.registers.every((card) => card !== null);
   }
+
+  // A copy that can be changed without touching the original. The bots use
+  // this to try out programs "in their head" before choosing one.
+  clone() {
+    const copy = Object.assign(Object.create(Robot.prototype), this);
+    copy.start = { ...this.start };
+    copy.spawn = { ...this.spawn };
+    copy.upgrades = new Set(this.upgrades);
+    copy.offers = [...this.offers];
+    copy.hand = [...this.hand];
+    copy.registers = [...this.registers];
+    copy.original = this.original ?? this;
+    return copy;
+  }
 }
 
 // The robot standing on (x, y), or null. Destroyed robots aren't on the board.
@@ -80,29 +105,59 @@ export function robotAt(robots, x, y) {
   return robots.find((r) => !r.destroyed && r.x === x && r.y === y) ?? null;
 }
 
+// Does this robot fall in if it's on (x, y)? Not if it has Hover Jets.
+export function fallsIntoPit(robot, board) {
+  return board.isPit(robot.x, robot.y) && !robot.has("hover");
+}
+
+// Deal damage to a robot. Every source of damage (lasers, rams) goes through
+// here, so Scrap Armour and destruction are handled in one place.
+// Returns log messages.
+export function damageRobot(robot, amount, source) {
+  const messages = [];
+  if (robot.has("armour") && !robot.armourUsed && amount > 0) {
+    robot.armourUsed = true;
+    amount--;
+    messages.push(`${robot.name}'s Scrap Armour soaks up 1 damage.`);
+  }
+  if (amount <= 0) return messages;
+
+  robot.damage += amount;
+  messages.push(`${robot.name} takes ${amount} damage from ${source} (${robot.damage} total).`);
+  if (robot.damage >= MAX_DAMAGE && !robot.destroyed) {
+    robot.destroy("damage");
+    messages.push(`${robot.name} falls apart into a heap of scrap!`);
+  }
+  return messages;
+}
+
 // Move `mover` ONE square in direction `dir`, pushing any robots in the way.
 //
 // Pushing works as a chain: if A moves into B, B is pushed; if B is pushed
-// into C, C is pushed too, and so on. If there is a wall anywhere along the
-// chain, NOBODY moves. Pushed robots can be shoved into pits or off the board.
+// into C, C is pushed too, and so on. If there is a wall (or a robot with
+// Magnet Boots) anywhere along the chain, NOBODY moves. Pushed robots can be
+// shoved into pits or off the board.
 //
 // Returns { blocked, messages }. Check each robot's .destroyed afterwards.
 export function moveOneSquare(mover, dir, board, robots) {
-  // 1. Work out who is in the chain, and whether a wall stops it.
+  // 1. Work out who is in the chain, and whether anything stops it.
   const chain = [mover];
   let x = mover.x;
   let y = mover.y;
   while (true) {
     if (board.isBlocked(x, y, dir)) {
       const message = chain.length === 1
-        ? `${mover.name} bumps into a wall.`
-        : `${mover.name} can't push ${names(chain.slice(1))}: there's a wall in the way.`;
+        ? `${mover.name} bumps into a junk pile.`
+        : `${mover.name} can't push ${names(chain.slice(1))}: there's junk in the way.`;
       return { blocked: true, messages: [message] };
     }
     x += DX[dir];
     y += DY[dir];
     const next = robotAt(robots, x, y);
     if (!next) break; // empty square: the chain ends here
+    if (next.has("magnets")) {
+      return { blocked: true, messages: [`${mover.name} can't budge ${next.name}: Magnet Boots!`] };
+    }
     chain.push(next);
   }
 
@@ -115,10 +170,17 @@ export function moveOneSquare(mover, dir, board, robots) {
     robot.y += DY[dir];
     if (!board.isOnBoard(robot.x, robot.y)) {
       robot.destroy("edge");
-      messages.push(`${robot.name} goes off the edge of the board!`);
-    } else if (board.isPit(robot.x, robot.y)) {
+      messages.push(`${robot.name} tumbles off the edge of the scrapheap!`);
+    } else if (fallsIntoPit(robot, board)) {
       robot.destroy("pit");
-      messages.push(`${robot.name} falls into a pit!`);
+      messages.push(`${robot.name} sinks into a sludge pit!`);
+    }
+  }
+
+  // 3. Ram Plate: robots you shove take a knock.
+  if (mover.has("ram")) {
+    for (const pushed of chain.slice(1)) {
+      if (!pushed.destroyed) messages.push(...damageRobot(pushed, 1, `${mover.name}'s Ram Plate`));
     }
   }
   return { blocked: false, messages };
@@ -129,7 +191,7 @@ function names(robots) {
 }
 
 // Bring a destroyed robot back at its respawn point (its start square after
-// a pit, otherwise its last checkpoint). If another robot is standing
+// a pit, otherwise its last part). If another robot is standing
 // there, use the nearest free, safe square instead.
 // Searches outwards in growing "rings" of distance 1, 2, 3...
 export function respawnRobot(robot, board, robots) {
@@ -159,14 +221,14 @@ export function rotateRobot(robot, how) {
   else if (how === "uturn") robot.dir = uTurn(robot.dir);
 }
 
-// If the robot is standing on the checkpoint it needs next, advance it.
-// The robot's spawn point moves to the checkpoint it just reached.
+// If the robot is standing on the part it needs next, it picks it up.
+// The robot's spawn point moves to that spot.
 export function checkCheckpoint(robot, board) {
   const cp = board.checkpointAt(robot.x, robot.y);
   if (cp && cp === robot.nextCheckpoint) {
     robot.nextCheckpoint++;
     robot.spawn = { x: robot.x, y: robot.y, dir: robot.dir };
-    return `${robot.name} reaches checkpoint ${cp}!`;
+    return `${robot.name} grabs the ${board.partIcon(cp)} ${board.partName(cp)} (part ${cp} of ${board.checkpointCount})!`;
   }
   return null;
 }

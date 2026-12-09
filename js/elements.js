@@ -1,12 +1,12 @@
-// Board elements: the factory floor acting on robots after every register.
-// Order:  express belts → all belts → gears → lasers  (then checkpoints,
-// which engine.js handles).
+// Board elements: the junkyard acting on robots after every register.
+// Order:  express belts → all belts → gears → lasers  (then parts and
+// chargers, which engine.js handles).
 //
 // Like engine.js these are generators: they yield events so main.js can
 // animate each phase.
 
-import { DX, DY, MAX_DAMAGE, turnLeft, turnRight } from "./constants.js";
-import { robotAt, rotateRobot } from "./robot.js";
+import { DX, DY, turnLeft, turnRight, uTurn } from "./constants.js";
+import { robotAt, rotateRobot, fallsIntoPit, damageRobot } from "./robot.js";
 
 export function* runBoardElements(game) {
   yield* runConveyors(game, true);  // express belts move first...
@@ -70,15 +70,17 @@ function* runConveyors(game, expressOnly) {
     robot.y = plan.y;
     if (!board.isOnBoard(robot.x, robot.y)) {
       robot.destroy("edge");
-      yield { type: "message", text: `A conveyor carries ${robot.name} off the board!` };
+      yield { type: "message", text: `A conveyor carries ${robot.name} off the scrapheap!` };
       continue;
     }
-    if (board.isPit(robot.x, robot.y)) {
+    if (fallsIntoPit(robot, board)) {
       robot.destroy("pit");
-      yield { type: "message", text: `A conveyor dumps ${robot.name} into a pit!` };
+      yield { type: "message", text: `A conveyor dumps ${robot.name} into a sludge pit!` };
       continue;
     }
     // Corner: the next belt points left or right of the one we came from.
+    // (A Gyro Stabiliser keeps the robot facing the same way.)
+    if (robot.has("gyro")) continue;
     const next = board.beltAt(robot.x, robot.y);
     if (next && next.dir === turnRight(plan.dir)) rotateRobot(robot, "right");
     if (next && next.dir === turnLeft(plan.dir)) rotateRobot(robot, "left");
@@ -91,7 +93,7 @@ function* runGears(game) {
   const { board, robots } = game;
   let turned = false;
   for (const robot of robots) {
-    if (robot.destroyed) continue;
+    if (robot.destroyed || robot.has("gyro")) continue;
     const gear = board.gearAt(robot.x, robot.y);
     if (gear) {
       rotateRobot(robot, gear);
@@ -125,15 +127,16 @@ export function traceBeam(board, robots, x, y, dir, includeStart) {
   }
 }
 
-// Board lasers fire, then every robot fires forwards. All beams are traced
-// first and damage is added afterwards, so lasers fire simultaneously:
-// a robot destroyed by a laser still gets to fire its own.
+// Board lasers fire, then every robot fires forwards (and backwards, with a
+// Rear Laser). All beams are traced first and damage is added afterwards, so
+// lasers fire simultaneously: a robot destroyed by a laser still gets to
+// fire its own.
 function* fireLasers(game) {
   const { board, robots } = game;
   const beams = [];
   const hits = new Map(); // robot -> damage taken
 
-  const fire = (x, y, dir, includeStart, color, fromRobot) => {
+  const fire = (x, y, dir, includeStart, color, fromRobot, damage = 1) => {
     const { hit, end } = traceBeam(board, robots, x, y, dir, includeStart);
     // Beam positions are in squares (0.5 = middle of a square), drawn by
     // the renderer. Wall lasers start at the square's back edge; robot
@@ -146,25 +149,25 @@ function* fireLasers(game) {
       x2: end.x + 0.5 + DX[dir] * endOffset,
       y2: end.y + 0.5 + DY[dir] * endOffset,
       color,
+      thick: damage > 1,
     });
-    if (hit) hits.set(hit, (hits.get(hit) ?? 0) + 1);
+    if (hit) hits.set(hit, (hits.get(hit) ?? 0) + damage);
   };
 
   for (const laser of board.lasers) {
     fire(laser.x, laser.y, laser.dir, true, "#ff3b3b", false);
   }
   for (const robot of robots) {
-    if (!robot.destroyed) fire(robot.x, robot.y, robot.dir, false, robot.color, true);
+    if (robot.destroyed) continue;
+    const power = robot.has("doubleLaser") ? 2 : 1;
+    fire(robot.x, robot.y, robot.dir, false, robot.color, true, power);
+    if (robot.has("rearLaser")) fire(robot.x, robot.y, uTurn(robot.dir), false, robot.color, true, power);
   }
 
+  if (beams.length === 0) return;
   yield { type: "lasers", beams };
 
   for (const [robot, damage] of hits) {
-    robot.damage += damage;
-    yield { type: "message", text: `${robot.name} is hit by ${damage} laser${damage > 1 ? "s" : ""} (${robot.damage} damage).` };
-    if (robot.damage >= MAX_DAMAGE) {
-      robot.destroy("laser");
-      yield { type: "message", text: `${robot.name} is blasted to pieces!` };
-    }
+    for (const text of damageRobot(robot, damage, "lasers")) yield { type: "message", text };
   }
 }
