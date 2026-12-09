@@ -1,4 +1,5 @@
 import { DX, DY, TILE, BELTS } from "./constants.js";
+import { STORY, partsFor } from "./levels.js";
 
 const SIDE_TO_DIR = { N: 0, E: 1, S: 2, W: 3 };
 
@@ -11,10 +12,8 @@ export class Board {
     this.height = level.map.length;
     this.width = level.map[0].length;
     this.starts = level.starts;
-    this.story = level.story ?? "";
-
-    // The parts to scavenge, { name, icon }: part 1 is parts[0], and so on.
-    this.parts = level.parts ?? [];
+    this.story = level.story ?? STORY;
+    this.size = level.size;
 
     // Where each part (checkpoint) is: checkpoints[1] = { x, y }.
     // Worked out once here so nothing has to search the map again.
@@ -26,13 +25,17 @@ export class Board {
       }
     }
 
+    // The parts to scavenge, { name, icon }: part 1 is parts[0], and so on.
+    // Named automatically from how many there are on the map.
+    this.parts = level.parts ?? partsFor(this.checkpointCount);
+
     // Wall-mounted lasers: { x, y, dir } fires from square (x, y) in `dir`.
     this.lasers = (level.lasers ?? []).map((l) => ({ x: l.x, y: l.y, dir: SIDE_TO_DIR[l.fires] }));
 
     // Store walls in a Set of strings like "3,8,1" (x, y, direction).
     // A Set gives a fast yes/no answer to "is there a wall here?".
     this.walls = new Set();
-    for (const w of level.walls) {
+    for (const w of level.walls ?? []) {
       this.walls.add(wallKey(w.x, w.y, SIDE_TO_DIR[w.side]));
     }
   }
@@ -53,6 +56,26 @@ export class Board {
   // The conveyor belt on this square: { dir, express }, or null.
   beltAt(x, y) {
     return BELTS[this.tileAt(x, y)] ?? null;
+  }
+
+  // Which neighbouring belts carry robots ONTO the belt at (x, y)?
+  //   behind: a belt behind it, pointing the same way (a straight run)
+  //   left / right: a belt joining from the side. A robot carried in from
+  //   the left side turns left as it lands; from the right, it turns right.
+  // The renderer uses this to draw corners; the turning itself happens in
+  // elements.js, which comes to the same answer by comparing directions.
+  beltFeeds(x, y) {
+    const belt = this.beltAt(x, y);
+    if (!belt) return null;
+    const feedsFrom = (side) => {
+      const n = this.beltAt(x + DX[side], y + DY[side]);
+      return Boolean(n) && n.dir === (side + 2) % 4 && !this.isBlocked(x, y, side);
+    };
+    return {
+      behind: feedsFrom((belt.dir + 2) % 4),
+      left: feedsFrom((belt.dir + 3) % 4),
+      right: feedsFrom((belt.dir + 1) % 4),
+    };
   }
 
   // "left", "right", or null if there's no gear here.

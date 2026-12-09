@@ -1,5 +1,6 @@
 import { TILE_SIZE, DX, DY } from "./constants.js";
 import { traceBeam } from "./elements.js";
+import { seededRandom } from "./random.js";
 
 // Everything to do with drawing lives here. Game rules never draw, and
 // drawing code never changes game state. Keeping them apart makes both
@@ -23,23 +24,10 @@ const COLORS = {
   laser: "#ff3b3b",
 };
 
-// A tiny "seeded" random number generator. Given the same seed it always
-// gives the same numbers, so the junk and dirt look the same every frame
-// (and every game) instead of flickering.
-function seededRandom(seed) {
-  let s = seed % 2147483647;
-  if (s <= 0) s += 2147483646;
-  return () => (s = (s * 16807) % 2147483647) / 2147483647;
-}
-
 export class Renderer {
-  constructor(canvas, board) {
+  constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
-    this.board = board;
-    // Size the canvas to fit the board exactly.
-    canvas.width = board.width * TILE_SIZE;
-    canvas.height = board.height * TILE_SIZE;
 
     // The game state says where a robot IS. For smooth animation we also
     // remember where each robot is DRAWN, and glide that towards the real
@@ -57,6 +45,20 @@ export class Renderer {
 
     // Seconds since the game started: drives moving belts, gears and sludge.
     this.time = 0;
+  }
+
+  // Switch to drawing a different junkyard (a new game, or a preview on the
+  // start screen). Anything worked out from the old board is rebuilt.
+  setBoard(board) {
+    const { canvas } = this;
+    this.board = board;
+    // Size the canvas to fit the board exactly. CSS then scales it down if
+    // it doesn't fit on screen.
+    canvas.width = board.width * TILE_SIZE;
+    canvas.height = board.height * TILE_SIZE;
+    this.views.clear();
+    this.particles = [];
+    this.beams = [];
 
     // Where each wall laser would reach on an empty board. Drawn faintly
     // so players can see the danger zone.
@@ -387,7 +389,7 @@ export class Renderer {
         if (board.isPit(x, y)) this.drawSludge(px, py, x, y);
 
         const belt = board.beltAt(x, y);
-        if (belt) this.drawBelt(px, py, belt);
+        if (belt) this.drawBelt(px, py, belt, board.beltFeeds(x, y));
 
         const gear = board.gearAt(x, y);
         if (gear) this.drawGear(px, py, gear);
@@ -501,39 +503,119 @@ export class Renderer {
     ctx.restore();
   }
 
-  // A conveyor: a strip with chevrons that slide along in its direction.
-  drawBelt(px, py, belt) {
+  // A conveyor belt. Belts that feed into each other are drawn as one
+  // continuous belt: straight pieces join end to end, and where a belt joins
+  // from the side the belt curves round the corner. Every corner also gets a
+  // little turn arrow (green = turns you left, red = turns you right, the
+  // same colours as the gears).
+  //
+  // Each piece of belt is described as a PATH: a shape to fill, plus a
+  // function at(u) giving the point and heading a fraction u (0 to 1) of the
+  // way along it. The moving chevrons are then drawn the same way on straight
+  // and curved pieces.
+  drawBelt(px, py, belt, feeds) {
     const { ctx } = this;
     const c = TILE_SIZE / 2;
     ctx.save();
     ctx.translate(px + c, py + c);
-    ctx.rotate((belt.dir * Math.PI) / 2); // draw as if moving north
+    // Turn the canvas so this belt always "points up": we only have to work
+    // out how to draw a north-pointing belt. Left is then -x, right is +x.
+    ctx.rotate((belt.dir * Math.PI) / 2);
 
+    const curves = [];
+    if (feeds.left) curves.push(-1);
+    if (feeds.right) curves.push(1);
+    // Draw a straight piece if a belt feeds in from behind, or if nothing
+    // feeds in at all (the start of a run). Side joins get curves.
+    if (feeds.behind || curves.length === 0) this.drawBeltPiece(straightBeltPath(), belt);
+    for (const side of curves) this.drawBeltPiece(curvedBeltPath(side), belt);
+    // A turn arrow in the empty corner on the outside of each bend.
+    for (const side of curves) this.drawTurnBadge(-side * (c - 11), c - 11, side);
+    ctx.restore();
+  }
+
+  drawBeltPiece(path, belt) {
+    const { ctx } = this;
+    ctx.save();
+    // The belt surface.
+    path.outline(ctx);
     ctx.fillStyle = belt.express ? COLORS.express : COLORS.belt;
-    ctx.fillRect(-c + 2, -c + 1, TILE_SIZE - 4, TILE_SIZE - 2);
-    // Rollers down each side.
-    ctx.fillStyle = "rgba(0,0,0,0.3)";
-    ctx.fillRect(-c + 2, -c + 1, 4, TILE_SIZE - 2);
-    ctx.fillRect(c - 6, -c + 1, 4, TILE_SIZE - 2);
+    ctx.fill();
+    ctx.clip(); // chevrons stay on the belt
 
-    // Only draw chevrons inside this square.
-    ctx.beginPath();
-    ctx.rect(-c + 2, -c + 1, TILE_SIZE - 4, TILE_SIZE - 2);
-    ctx.clip();
-
-    const spacing = belt.express ? 12 : 16;
-    const speed = belt.express ? 30 : 15; // pixels per second
-    const offset = (this.time * speed) % spacing;
+    // Moving chevrons. All belt pieces of one kind share the same "phase",
+    // so a chevron leaving one square arrives in the next at just the right
+    // moment, and the belt looks like one continuous strip.
+    const count = belt.express ? 4 : 3; // chevrons per square
+    const rate = belt.express ? 2.4 : 0.9;
+    const phase = (this.time * rate) % 1;
     ctx.strokeStyle = belt.express ? COLORS.expressArrow : COLORS.beltArrow;
     ctx.lineWidth = 3;
-    for (let y = -c - spacing; y < c + spacing; y += spacing) {
-      const yy = y - offset;
+    ctx.lineJoin = "round";
+    for (let k = -1; k <= count; k++) {
+      const rawU = (k + phase) / count;
+      const u = Math.min(Math.max(rawU, 0), 1);
+      const { x, y, heading } = path.at(u, rawU);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(heading + Math.PI / 2); // chevrons are drawn pointing up
       ctx.beginPath();
-      ctx.moveTo(-10, yy + 6);
-      ctx.lineTo(0, yy - 3);
-      ctx.lineTo(10, yy + 6);
+      ctx.moveTo(-9, 5);
+      ctx.lineTo(0, -4);
+      ctx.lineTo(9, 5);
       ctx.stroke();
+      ctx.restore();
     }
+
+    // Dark rails along both edges.
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.lineWidth = 3;
+    path.rails(ctx);
+    ctx.restore();
+  }
+
+  // A small dark disc with a curved arrow showing which way a corner turns
+  // you. spin -1 = left (anticlockwise), 1 = right (clockwise).
+  drawTurnBadge(x, y, spin) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.fillStyle = "rgba(20, 16, 12, 0.8)";
+    ctx.beginPath();
+    ctx.arc(x, y, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    this.drawCurvedArrow(x, y, 6, spin, 2.5);
+  }
+
+  // A curved arrow round (x, y): spin 1 is clockwise (red, turn right),
+  // spin -1 anticlockwise (green, turn left).
+  drawCurvedArrow(x, y, r, spin, lineWidth) {
+    const { ctx } = this;
+    const color = spin === 1 ? "#e05a4a" : "#4ac07a";
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lineWidth;
+    const start = -Math.PI * 0.75;
+    const end = Math.PI * 0.5;
+    ctx.beginPath();
+    if (spin === 1) ctx.arc(0, 0, r, start, end);
+    else ctx.arc(0, 0, r, Math.PI - start, Math.PI - end, true);
+    ctx.stroke();
+    // Arrow head at the end of the arc, pointing along the curve.
+    const a = spin === 1 ? end : Math.PI - end;
+    const hx = Math.cos(a) * r;
+    const hy = Math.sin(a) * r;
+    const tx = -Math.sin(a) * spin; // tangent: the way the arc is travelling
+    const ty = Math.cos(a) * spin;
+    const size = r * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(hx + tx * size, hy + ty * size);
+    ctx.lineTo(hx - tx * size * 0.4 - ty * size, hy - ty * size * 0.4 + tx * size);
+    ctx.lineTo(hx - tx * size * 0.4 + ty * size, hy - ty * size * 0.4 - tx * size);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
@@ -562,29 +644,7 @@ export class Renderer {
     ctx.restore();
 
     // Curved arrow: red for clockwise (right), green for anticlockwise (left).
-    const color = direction === "right" ? "#e05a4a" : "#4ac07a";
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = 3;
-    const r = 9;
-    const start = -Math.PI * 0.75;
-    const end = Math.PI * 0.5;
-    ctx.beginPath();
-    if (spin === 1) ctx.arc(0, 0, r, start, end);
-    else ctx.arc(0, 0, r, Math.PI - start, Math.PI - end, true);
-    ctx.stroke();
-    // Arrow head at the end of the arc, pointing along the curve.
-    const a = spin === 1 ? end : Math.PI - end;
-    const hx = Math.cos(a) * r;
-    const hy = Math.sin(a) * r;
-    const tx = -Math.sin(a) * spin; // tangent: the way the arc is travelling
-    const ty = Math.cos(a) * spin;
-    ctx.beginPath();
-    ctx.moveTo(hx + tx * 5, hy + ty * 5);
-    ctx.lineTo(hx - tx * 2 - ty * 5, hy - ty * 2 + tx * 5);
-    ctx.lineTo(hx - tx * 2 + ty * 5, hy - ty * 2 - tx * 5);
-    ctx.closePath();
-    ctx.fill();
+    this.drawCurvedArrow(0, 0, 9, spin, 3);
 
     ctx.restore();
   }
@@ -654,4 +714,76 @@ function shiftColor(hex, amount) {
   const g = clamp(((n >> 8) & 255) + amount);
   const b = clamp((n & 255) + amount);
   return `rgb(${r}, ${g}, ${b})`;
+}
+
+// --- Belt shapes ---------------------------------------------------------------
+//
+// Both are drawn for a belt pointing north, centred on (0, 0), as the canvas
+// is already rotated. Robots travel from u = 0 (where they come in) to
+// u = 1 (the top edge).
+
+const BELT_WIDTH = 34;
+
+function straightBeltPath() {
+  const c = TILE_SIZE / 2;
+  const hw = BELT_WIDTH / 2;
+  return {
+    outline(ctx) {
+      ctx.beginPath();
+      ctx.rect(-hw, -c, BELT_WIDTH, TILE_SIZE);
+    },
+    rails(ctx) {
+      ctx.beginPath();
+      ctx.moveTo(-hw, -c); ctx.lineTo(-hw, c);
+      ctx.moveTo(hw, -c); ctx.lineTo(hw, c);
+      ctx.stroke();
+    },
+    // rawU can go a little past 0 or 1, so chevrons slide in and out
+    // across the square's edge instead of popping into view.
+    at(_u, rawU) {
+      return { x: 0, y: c - rawU * TILE_SIZE, heading: -Math.PI / 2 };
+    },
+  };
+}
+
+// A quarter-circle bend. side -1: the belt comes in from the left (west)
+// edge, so the bend is centred on the top-left corner. side 1: from the right.
+function curvedBeltPath(side) {
+  const c = TILE_SIZE / 2;
+  const hw = BELT_WIDTH / 2;
+  const cx = side * c;
+  const cy = -c;
+  const inner = c - hw;
+  const outer = c + hw;
+  const a0 = Math.PI / 2; // angle from the bend's centre to where robots come in
+  const a1 = Math.PI / 2 + (side * Math.PI) / 2; // ...and to where they leave
+  const anticlockwise = side === -1;
+  return {
+    outline(ctx) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, outer, a0, a1, anticlockwise);
+      ctx.arc(cx, cy, inner, a1, a0, !anticlockwise);
+      ctx.closePath();
+    },
+    rails(ctx) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, outer, a0, a1, anticlockwise);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, inner, a0, a1, anticlockwise);
+      ctx.stroke();
+    },
+    at(u, rawU) {
+      const a = a0 + (a1 - a0) * u;
+      // The heading is the tangent to the circle, in the direction of travel.
+      const heading = Math.atan2(Math.cos(a) * side, -Math.sin(a) * side);
+      // Past either end of the bend, carry straight on.
+      const extra = (rawU - u) * TILE_SIZE;
+      return {
+        x: cx + Math.cos(a) * c + Math.cos(heading) * extra,
+        y: cy + Math.sin(a) * c + Math.sin(heading) * extra,
+        heading,
+      };
+    },
+  };
 }

@@ -54,13 +54,13 @@ export class ShopUI {
         const u = UPGRADES[id];
         const chip = document.createElement("span");
         chip.className = "chip";
-        chip.title = u.text;
-        chip.textContent = `${u.icon} ${u.name}`;
+        chip.title = `${u.name}: ${u.text}`;
+        chip.textContent = u.icon;
         return chip;
       })
     );
     if (robot.upgrades.size === 0) {
-      this.ownedEl.innerHTML = `<span class="none">No upgrades yet.</span>`;
+      this.ownedEl.innerHTML = `<span class="none">no upgrades yet</span>`;
     }
   }
 
@@ -68,12 +68,12 @@ export class ShopUI {
     const u = UPGRADES[id];
     const el = document.createElement("div");
     el.className = "offer";
+    el.title = `${u.kind} upgrade`;
     el.innerHTML = `
       <div class="offer-top">
         <span class="offer-icon">${u.icon}</span>
-        <span class="offer-kind">${u.kind}</span>
+        <strong class="offer-name">${u.name}</strong>
       </div>
-      <strong class="offer-name">${u.name}</strong>
       <p class="offer-text">${u.text}</p>
     `;
     const btn = document.createElement("button");

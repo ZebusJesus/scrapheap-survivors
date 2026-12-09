@@ -18,16 +18,19 @@ import { UPGRADES, buyUpgrade } from "./upgrades.js";
 export const DIFFICULTIES = {
   easy: {
     label: "Easy",
+    short: "Scatterbrained",
     description: "Bots barely think: they try 8 random programs and don't mind getting hurt.",
     tries: 8, carefulness: 0, shopping: "rarely",
   },
   normal: {
     label: "Normal",
+    short: "Careful",
     description: "Bots try 40 programs and avoid the worst dangers.",
     tries: 40, carefulness: 1, shopping: "randomly",
   },
   hard: {
     label: "Hard",
+    short: "Cunning",
     description: "Bots try 300 programs, dodge lasers and pits, and buy upgrades wisely.",
     tries: 300, carefulness: 3, shopping: "wisely",
   },
@@ -83,7 +86,7 @@ function scoreProgram(robot, program, game, carefulness) {
     score -= me.destroyedBy === "pit" ? 2500 : 1500;
   } else {
     const dist = distanceToPart(board, me.x, me.y, me.nextCheckpoint, me.has("hover"));
-    score -= Math.min(dist, 60) * 10;
+    score -= Math.min(dist, 200) * 10;
   }
   score -= (me.damage - robot.damage) * 5 * carefulness;
   score += (me.power - robot.power) * 4 * carefulness;
@@ -96,9 +99,10 @@ function scoreProgram(robot, program, game, carefulness) {
 // junk piles and (unless it can hover) sludge pits? Worked out with a
 // BREADTH-FIRST SEARCH: start at the part, visit every square 1 step away,
 // then every square 2 steps away, and so on. Each board/part combination is
-// worked out once and remembered ("cached").
+// worked out once and remembered ("cached"). A WeakMap lets the browser throw
+// away a board's distances once nothing uses that board any more.
 
-const distanceCache = new Map();
+const distanceCache = new WeakMap();
 
 function distanceToPart(board, x, y, part, canHover) {
   const key = `${part}:${canHover}`;

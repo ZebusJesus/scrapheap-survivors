@@ -5,8 +5,9 @@
 //   4. end of round: repairs, rebuild wrecked robots, discard cards
 //   5. game over? show the result. Otherwise, next round.
 
-import { DIR_NAMES, MAX_DAMAGE, STARTING_LIVES, POWER_PER_ROUND } from "./constants.js";
-import { LEVELS } from "./levels.js";
+import { MAX_DAMAGE, STARTING_LIVES, POWER_PER_ROUND } from "./constants.js";
+import { LEVELS, MAP_SIZES } from "./levels.js";
+import { generateLevel, randomSeed } from "./mapgen.js";
 import { Board } from "./board.js";
 import { Robot } from "./robot.js";
 import { Deck, cardInfo } from "./deck.js";
@@ -32,8 +33,7 @@ const ROBOT_SETUP = [
   { name: "Fizz", color: "#d9c04a", bot: true },
 ];
 
-const board = new Board(LEVELS[0]);
-const renderer = new Renderer(document.getElementById("board"), board);
+const renderer = new Renderer(document.getElementById("board"));
 const robotListEl = document.getElementById("robots");
 const logEl = document.getElementById("log");
 const startScreenEl = document.getElementById("start-screen");
@@ -63,25 +63,99 @@ const shop = new ShopUI({
 let game;
 
 // --- Start screen ------------------------------------------------------------
+//
+// Pick a size, then a premade junkyard of that size or a random one. The
+// board behind the start screen shows a preview of whatever you've picked.
 
-document.getElementById("story").textContent = board.story;
+const sizeOptionsEl = document.getElementById("size-options");
+const mapSelectEl = document.getElementById("map-select");
+const rerollBtn = document.getElementById("reroll-btn");
+const mapInfoEl = document.getElementById("map-info");
 
-// One radio button per difficulty. The last choice is remembered in the
-// browser's localStorage, so it's still picked next time you visit.
-const savedDifficulty = localStorage.getItem("difficulty") ?? "normal";
-document.getElementById("difficulty-options").replaceChildren(
-  ...Object.entries(DIFFICULTIES).map(([id, d]) => {
+// The board being previewed: the one you'll play on if you press Start.
+let previewBoard;
+// The current random yard's seed, so the preview and the game match.
+let randomYardSeed = randomSeed();
+
+let chosenSize = localStorage.getItem("mapSize") ?? "medium";
+if (!MAP_SIZES[chosenSize]) chosenSize = "medium";
+
+sizeOptionsEl.replaceChildren(
+  ...Object.entries(MAP_SIZES).map(([id, size]) => {
     const label = document.createElement("label");
-    label.className = "difficulty-option";
+    label.className = "size-option";
     label.innerHTML = `
-      <input type="radio" name="difficulty" value="${id}" ${id === savedDifficulty ? "checked" : ""}>
-      <span><strong>${d.label}</strong><small>${d.description}</small></span>
+      <input type="radio" name="map-size" value="${id}" ${id === chosenSize ? "checked" : ""}>
+      <span><strong>${size.label}</strong><small>${size.width}×${size.height} · ${size.parts} parts</small></span>
     `;
     return label;
   })
 );
 
+sizeOptionsEl.addEventListener("change", (e) => {
+  chosenSize = e.target.value;
+  localStorage.setItem("mapSize", chosenSize);
+  fillMapList();
+  updatePreview();
+});
+
+// The map list: the premade yards of the chosen size, then "random".
+function fillMapList() {
+  const saved = localStorage.getItem("map");
+  const options = LEVELS.filter((l) => l.size === chosenSize).map((l) => new Option(l.name, l.id));
+  options.push(new Option("🎲 Random junkyard", "random"));
+  mapSelectEl.replaceChildren(...options);
+  if (options.some((o) => o.value === saved)) mapSelectEl.value = saved;
+}
+
+mapSelectEl.addEventListener("change", () => {
+  localStorage.setItem("map", mapSelectEl.value);
+  updatePreview();
+});
+
+rerollBtn.addEventListener("click", () => {
+  randomYardSeed = randomSeed();
+  updatePreview();
+});
+
+function chosenLevel() {
+  if (mapSelectEl.value === "random") return generateLevel(chosenSize, randomYardSeed);
+  return LEVELS.find((l) => l.id === mapSelectEl.value);
+}
+
+function updatePreview() {
+  previewBoard = new Board(chosenLevel());
+  renderer.setBoard(previewBoard);
+  rerollBtn.hidden = mapSelectEl.value !== "random";
+  const parts = previewBoard.parts.map((p) => p.icon).join(" → ");
+  mapInfoEl.textContent = `${previewBoard.name}: collect ${parts}`;
+}
+
+// One button per difficulty (radio buttons styled like the size buttons).
+// The full description of the one picked shows underneath. The last choice
+// is remembered in the browser's localStorage, so it's still picked next time.
+let savedDifficulty = localStorage.getItem("difficulty") ?? "normal";
+if (!DIFFICULTIES[savedDifficulty]) savedDifficulty = "normal";
+const difficultyOptionsEl = document.getElementById("difficulty-options");
+const difficultyInfoEl = document.getElementById("difficulty-info");
+difficultyOptionsEl.replaceChildren(
+  ...Object.entries(DIFFICULTIES).map(([id, d]) => {
+    const label = document.createElement("label");
+    label.className = "size-option";
+    label.title = d.description;
+    label.innerHTML = `
+      <input type="radio" name="difficulty" value="${id}" ${id === savedDifficulty ? "checked" : ""}>
+      <span><strong>${d.label}</strong><small>${d.short}</small></span>
+    `;
+    return label;
+  })
+);
+const showDifficultyInfo = (id) => { difficultyInfoEl.textContent = DIFFICULTIES[id].description; };
+showDifficultyInfo(savedDifficulty);
+difficultyOptionsEl.addEventListener("change", (e) => showDifficultyInfo(e.target.value));
+
 function showStartScreen() {
+  updatePreview();
   gameOverEl.hidden = true;
   startScreenEl.hidden = false;
   ui.setEnabled(false);
@@ -92,12 +166,13 @@ document.getElementById("start-btn").addEventListener("click", () => {
   const difficulty = document.querySelector('input[name="difficulty"]:checked').value;
   localStorage.setItem("difficulty", difficulty);
   startScreenEl.hidden = true;
-  newGame(difficulty);
+  newGame(difficulty, previewBoard);
 });
 
 document.getElementById("play-again").addEventListener("click", showStartScreen);
 
-function newGame(difficulty) {
+function newGame(difficulty, board) {
+  renderer.setBoard(board);
   const robots = ROBOT_SETUP.map((setup, i) => {
     const robot = new Robot({ ...setup, ...board.starts[i] });
     robot.isBot = Boolean(setup.bot);
@@ -119,7 +194,9 @@ function newGame(difficulty) {
 
   logEl.replaceChildren();
   const parts = board.parts.map((p) => `${p.icon} ${p.name}`).join(", then the ");
-  log(`${DIFFICULTIES[difficulty].label} junkbots. Grab the ${parts}!`);
+  log(`${board.name}, ${DIFFICULTIES[difficulty].label.toLowerCase()} junkbots. Grab the ${parts}!`);
+  document.getElementById("parts-rule").textContent =
+    board.parts.map((p, i) => `${p.icon}${i + 1}`).join(", ");
   startRound();
 }
 
@@ -133,6 +210,7 @@ function log(message) {
 
 function updateStatus() {
   if (!game) return;
+  const { board } = game;
   const total = board.checkpointCount;
   document.getElementById("round").textContent = game.round;
   robotListEl.replaceChildren(
@@ -142,17 +220,19 @@ function updateStatus() {
       const goal = robot.nextCheckpoint > total
         ? "🏁 fully repaired"
         : `needs ${board.partName(robot.nextCheckpoint)} (${robot.nextCheckpoint}/${total})`;
-      let state = `(${robot.x}, ${robot.y}) ${DIR_NAMES[robot.dir]}`;
-      if (robot.destroyed) state = "wrecked";
-      if (robot.out) state = "out of the game";
+      // Where a robot is and which way it faces you can see on the board,
+      // so only say so when it's NOT on the board.
+      let state = "";
+      if (robot.destroyed) state = " · wrecked";
+      if (robot.out) state = " · out of the game";
       const hearts = "♥".repeat(robot.lives) + "♡".repeat(STARTING_LIVES - robot.lives);
       const icons = [...robot.upgrades].map((id) => UPGRADES[id].icon).join("");
       li.innerHTML = `
         <span class="dot" style="background:${robot.color}"></span>
-        <span class="name">${robot.name}${robot.isBot ? "" : " (you)"}<span class="lives" title="${robot.lives} lives">${hearts}</span><span class="bot-power" title="Power points">⚡${robot.power}</span></span>
-        <span class="detail">${goal} · ${state}</span>
+        <span class="name">${robot.name}${robot.isBot ? "" : " (you)"}</span>
+        <span class="stats">${icons ? `<span class="upgrades" title="${[...robot.upgrades].map((id) => UPGRADES[id].name).join(", ")}">${icons}</span>` : ""}<span class="lives" title="${robot.lives} lives">${hearts}</span><span class="bot-power" title="Power points">⚡${robot.power}</span></span>
+        <span class="detail">${goal}${state}</span>
         <span class="damage" title="${robot.damage} damage">${damagePips(robot.damage)}</span>
-        ${icons ? `<span class="upgrades" title="${[...robot.upgrades].map((id) => UPGRADES[id].name).join(", ")}">${icons}</span>` : ""}
       `;
       return li;
     })
@@ -266,7 +346,7 @@ function endRound() {
 // The game ends when someone collects the last part, when you run out
 // of lives, or when you're the last robot still ticking.
 function checkGameOver() {
-  const { player, winner, round } = game;
+  const { player, winner, round, board } = game;
   const rounds = `${round} round${round === 1 ? "" : "s"}`;
   const stillIn = game.robots.filter((r) => !r.out);
 
@@ -288,6 +368,8 @@ function checkGameOver() {
 
 // --- Go! -----------------------------------------------------------------
 
-// Before the first game there are no robots, so draw an empty junkyard.
-renderer.start(() => game?.robots ?? []);
+// While the start screen is up, show the previewed junkyard with no robots.
+renderer.start(() => (startScreenEl.hidden ? game?.robots ?? [] : []));
+fillMapList();
 showStartScreen();
+document.getElementById("story").textContent = previewBoard.story;

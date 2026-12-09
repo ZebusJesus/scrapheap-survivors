@@ -2,7 +2,7 @@
 
 *Little robots. One big junkyard. Scavenge to survive.*
 
-Deep in the scrapheap, a few little robots are still ticking. Their batteries are fading and their gears are grinding. To keep running, each needs three parts: a **🔋 Battery**, a **⚙️ Gearbox** and a **🧠 Brain Chip**. There's only one of each left that works. Program your junkbot, bolt on upgrades, and scavenge the parts in order before the other junkbots do.
+Deep in the scrapheap, a few little robots are still ticking. Their batteries are fading and their gears are grinding. To keep running, each needs a set of parts, always ending with the **🧠 Brain Chip**. There's only one of each left that works, and the bigger the junkyard, the more parts you need. Program your junkbot, bolt on upgrades, and scavenge the parts in order before the other junkbots do.
 
 A browser game built as a learning exercise. It's written in plain HTML5 Canvas and JavaScript, with no framework and no build step.
 
@@ -20,7 +20,23 @@ Then open http://localhost:8080.
 
 ## How to play
 
-**Start screen.** Pick how clever the other junkbots are:
+**Start screen.** First pick a junkyard. The board behind the start screen previews it.
+
+| Size | Board | Parts to collect |
+|---|---|---|
+| Small | 10×10 | 🔋 Battery → ⚙️ Gearbox → 🧠 Brain Chip |
+| Medium | 12×12 | 🔋 → ⚙️ → 📡 Antenna → 🧠 |
+| Large | 16×16 | 🔋 → ⚙️ → 📡 → 💡 Light Bulb → 🧠 |
+
+Each size has two premade yards, or pick **🎲 Random junkyard** and press **Reroll** until you like the look of one:
+
+| Size | Premade yards |
+|---|---|
+| Small | Rust Patch, Spin Cycle |
+| Medium | The Scrapheap, Crusher Lanes |
+| Large | The Great Heap, Sludge Marsh (the hardest) |
+
+Then pick how clever the other junkbots are:
 
 | Difficulty | How the bots think |
 |---|---|
@@ -75,7 +91,9 @@ After all robots have played a register, the junkyard acts, in this order:
 | `css/style.css` | The rusty junkyard look |
 | `js/main.js` | Entry point and round loop: power → shop → deal → program → run → clean up |
 | `js/constants.js` | Directions, tiles, belts, damage and power rules, card types |
-| `js/levels.js` | The junkyard layout, story and part names, stored as **data** |
+| `js/levels.js` | The premade junkyards, map sizes, story and part names, stored as **data** |
+| `js/mapgen.js` | Builds random junkyards and checks they're playable |
+| `js/random.js` | A seeded random number generator |
 | `js/board.js` | `Board` class: what's on each square, and whether junk blocks a move |
 | `js/robot.js` | `Robot` class plus movement, pushing, damage, upgrades checks, respawning |
 | `js/deck.js` | Builds the 84-card deck, shuffles it, deals hands, reshuffles discards |
@@ -95,11 +113,14 @@ After all robots have played a register, the junkyard acts, in this order:
 - **Rules and drawing are kept apart.** `robot.js`, `board.js`, `engine.js` and `elements.js` know nothing about the canvas, and `renderer.js` only reads state. That split is also what lets the bots run the real rules "in their head" (see below).
 - **Levels are data.** To design a new yard, edit the strings in `levels.js`: `.` dirt, `O` sludge, `1`–`9` parts, `P` charging pad, `^ > v <` belts, `N E S W` express belts, `L R` gears. Lasers, junk walls, starts, parts and the story are separate lists.
 - **The engine is a generator (`function*`).** It works out the rules from top to bottom and `yield`s an event each time something visible happens. `main.js` loops over those events, pausing after each one, so the rules never have to know about timing or animation.
+- **Random maps: generate, then test.** `mapgen.js` throws down parts, sludge, belts, gears, pads, junk and lasers at random, then runs a breadth-first search from every start. If any part can't be reached, it throws the yard away and tries again. That's far simpler than a generator that's never wrong. The same seed always builds the same yard, so "Random junkyard #4321" can be rebuilt exactly.
+- **Parts are named by counting.** A level only has digits on its map. `Board` counts them and asks `partsFor(count)` for names, so a yard with 5 parts automatically gets five, ending with the Brain Chip.
 - **Bots think by simulating.** `ai.js` copies the bot (`robot.clone()`), runs the *same* `runProgram` engine on the copy with a random program, and scores where the copy ends up. It repeats 8, 40 or 300 times and keeps the best program. Because the rules and the drawing are separate, the engine runs instantly with no animation. A whole round of Hard thinking takes about 10 ms.
 - **Breadth-first search for distances.** To score "how close am I to the next part?", `ai.js` spreads outwards from each part one step at a time, going round junk and (unless hovering) sludge. It's worked out once per part and cached in a `Map`.
 - **Upgrades are flags, effects live with the rules.** Owning an upgrade just puts its id in `robot.upgrades` (a `Set`). Each rule checks for it where it matters, e.g. `robot.has("hover")` in `fallsIntoPit`. The catalogue in `upgrades.js` lists where each effect lives.
 - **All damage goes through one function.** `damageRobot` in `robot.js` handles Scrap Armour and falling apart, whether the damage came from a laser or a Ram Plate. One place to change, one place to get right.
 - **Seeded randomness for art.** The dirt specks and junk scraps use a *seeded* random generator, so they come out the same every frame instead of flickering. The static floor is painted once onto a hidden canvas and copied each frame (`drawImage`), which is much faster than redrawing it.
+- **Belts are drawn from their neighbours.** A belt square only stores its direction. To draw joined-up belts, `Board.beltFeeds` looks at the four neighbours to see which belts point into it: one from behind means a straight piece, one from the side means a curved bend with a turn arrow (green turns you left, red turns you right, like the gears). The rule in `elements.js` agrees: a belt that carries you onto a belt pointing a different way turns you.
 - **Pushing is a chain; belts move everyone at once.** Both work out the whole move first, then cancel anything blocked, and only then move anyone. "Check everything, then act" avoids half-finished moves.
 - **The numbers line up.** You're dealt `9 − damage` cards and `damage − 4` registers lock, so from 5 damage your cards exactly fill the open registers. Both are *computed* from `damage`, never stored, so they can't get out of step.
 - **One object holds a whole game.** Everything that changes during play lives in `game` in `main.js`, also exposed as `window.game`. Press F12, open the Console, and try `game.player.power = 20` to go shopping.
@@ -113,12 +134,15 @@ After all robots have played a register, the junkyard acts, in this order:
 4. ✅ Board elements: conveyor belts, gears, lasers, damage
 5. ✅ Locked registers, lives, game-over screens; sludge sends you back to the start
 6. ✅ Scrapheap Survivors: junkyard theme, power points, charging pads, upgrades shop, bot difficulty levels
+7. ✅ Small, medium and large junkyards: six premade maps plus a random map generator; more parts on bigger maps
 
 ## Try this yourself
 
 - Invent a new upgrade, such as "Tow Hook" (pull a robot behind you) or "Shield Generator". Add it to `UPGRADES`, then check `robot.has("yourId")` wherever its effect belongs.
-- Add a fourth part to `levels.js` (a digit `4` on the map and a fourth entry in `parts`). The game counts parts automatically.
-- Design a second junkyard in `levels.js` and add a level picker to the start screen.
+- Design your own junkyard: copy a level in `levels.js`, give it a new `id` and `name`, and it appears in the map list for its size.
+- Add an "Extra large" size (20×20, 6 parts) to `MAP_SIZES`. What else needs to change? (Hint: very little.)
+- Let players type in a seed number on the start screen, to share random yards with friends.
+- Make the generator build belt *loops*, like the ring in Spin Cycle.
 - Make Hard bots even smarter: in `scoreProgram`, give a bonus for ending next to an opponent they can laser.
 - Change the `DELAYS` in `main.js`, or add a "fast" checkbox.
 - Make cards draggable into registers (the HTML `draggable` attribute and the `dragstart`/`drop` events).
