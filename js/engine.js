@@ -20,6 +20,8 @@ import { runBoardElements } from "./elements.js";
 //   { type: "step" | "turn", robot }   a robot moved or turned
 //   { type: "belts" | "gears" }        the junkyard moved robots
 //   { type: "lasers", beams }          lasers fired (beams are for drawing)
+//   { type: "choose", robot, damage }  a robot was shot: scrap an upgrade
+//                                      instead? Answer with next(upgradeId)
 //   { type: "message", text }          something to show in the log
 //   { type: "charge", robot }          a robot charged up on a charging pad
 //   { type: "win", robot }             someone collected the final part

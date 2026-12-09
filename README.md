@@ -62,6 +62,8 @@ After all robots have played a register, the junkyard acts, in this order:
 5. **Charging pads** ⚡ give +1 power point to any robot standing on them.
 6. **Parts** are picked up if they're the one you need next.
 
+**Scrap an upgrade to block a laser.** When a laser hits you and you own any upgrades, the game pauses and asks: scrap one upgrade to block the whole hit, or take the damage. It tells you what the damage would do (fewer cards, a locked register, or falling apart). Bots can do it too: Easy bots never think of it, Normal bots only do it to avoid falling apart, and Hard bots also do it to stop a register locking.
+
 **Damage.** Each point means one fewer card next round. From 5 damage your last registers **lock** and keep last round's card. At 10 damage you fall apart. Ending a round on a part's square repairs 1 damage.
 
 **Lives and rebuilding.** Every robot has 3 lives. Sink into **sludge** and you're rebuilt **back at your starting square** (your parts are kept). Fall off the edge or fall apart, and you're rebuilt at the last part you collected.
@@ -69,6 +71,8 @@ After all robots have played a register, the junkyard acts, in this order:
 **Winning.** Collect all three parts first, or be the last junkbot still ticking.
 
 ## Upgrades
+
+Everything you've bought is listed under **Your upgrades** in the Junk Shop panel, with what it does.
 
 | Upgrade | Kind | Cost | Effect |
 |---|---|---|---|
@@ -117,6 +121,7 @@ After all robots have played a register, the junkyard acts, in this order:
 - **Parts are named by counting.** A level only has digits on its map. `Board` counts them and asks `partsFor(count)` for names, so a yard with 5 parts automatically gets five, ending with the Brain Chip.
 - **Bots think by simulating.** `ai.js` copies the bot (`robot.clone()`), runs the *same* `runProgram` engine on the copy with a random program, and scores where the copy ends up. It repeats 8, 40 or 300 times and keeps the best program. Because the rules and the drawing are separate, the engine runs instantly with no animation. A whole round of Hard thinking takes about 10 ms.
 - **Breadth-first search for distances.** To score "how close am I to the next part?", `ai.js` spreads outwards from each part one step at a time, going round junk and (unless hovering) sludge. It's worked out once per part and cached in a `Map`.
+- **A generator can ask a question.** `yield` doesn't only send events out: `const answer = yield { type: "choose" }` pauses the engine until the caller runs `program.next(answer)`. That's how a laser hit asks "scrap an upgrade?" in `fireLasers`. `main.js` steps through the program with `next()` by hand (not `for...of`) so it can pass answers back, and `await`s the popup's Promise while the game waits. Bots imagining programs use `for...of`, which never answers, so in their heads they always take the damage.
 - **Upgrades are flags, effects live with the rules.** Owning an upgrade just puts its id in `robot.upgrades` (a `Set`). Each rule checks for it where it matters, e.g. `robot.has("hover")` in `fallsIntoPit`. The catalogue in `upgrades.js` lists where each effect lives.
 - **All damage goes through one function.** `damageRobot` in `robot.js` handles Scrap Armour and falling apart, whether the damage came from a laser or a Ram Plate. One place to change, one place to get right.
 - **Seeded randomness for art.** The dirt specks and junk scraps use a *seeded* random generator, so they come out the same every frame instead of flickering. The static floor is painted once onto a hidden canvas and copied each frame (`drawImage`), which is much faster than redrawing it.

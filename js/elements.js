@@ -7,6 +7,7 @@
 
 import { DX, DY, turnLeft, turnRight, uTurn } from "./constants.js";
 import { robotAt, rotateRobot, fallsIntoPit, damageRobot } from "./robot.js";
+import { UPGRADES } from "./upgrades.js";
 
 export function* runBoardElements(game) {
   yield* runConveyors(game, true);  // express belts move first...
@@ -168,6 +169,29 @@ function* fireLasers(game) {
   yield { type: "lasers", beams };
 
   for (const [robot, damage] of hits) {
+    // A robot that's been shot may scrap one of its upgrades to block the
+    // whole hit instead of taking the damage. The engine can't decide that,
+    // so it ASKS: it yields a "choose" event and waits. Whoever is running
+    // the generator sends the answer back with generator.next(answer), and
+    // it comes out here as the value of the yield expression: an upgrade id,
+    // or nothing to take the damage. (Bots "thinking" in ai.js never answer,
+    // so in their imagination they always take the damage.)
+    if (wouldHurt(robot, damage) && robot.upgrades.size > 0) {
+      const scrap = yield { type: "choose", robot, damage };
+      if (scrap && robot.upgrades.has(scrap)) {
+        robot.upgrades.delete(scrap);
+        const u = UPGRADES[scrap];
+        yield { type: "message", text: `${robot.name} scraps its ${u.icon} ${u.name} to block the laser!` };
+        continue;
+      }
+    }
     for (const text of damageRobot(robot, damage, "lasers")) yield { type: "message", text };
   }
+}
+
+// Would this much damage actually hurt, or would Scrap Armour soak it all?
+// (No point offering to scrap an upgrade to block nothing.)
+function wouldHurt(robot, damage) {
+  const soaked = robot.has("armour") && !robot.armourUsed ? 1 : 0;
+  return damage - soaked > 0;
 }

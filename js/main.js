@@ -5,14 +5,14 @@
 //   4. end of round: repairs, rebuild wrecked robots, discard cards
 //   5. game over? show the result. Otherwise, next round.
 
-import { MAX_DAMAGE, STARTING_LIVES, POWER_PER_ROUND } from "./constants.js";
+import { MAX_DAMAGE, LOCK_DAMAGE, REGISTER_COUNT, STARTING_LIVES, POWER_PER_ROUND } from "./constants.js";
 import { LEVELS, MAP_SIZES } from "./levels.js";
 import { generateLevel, randomSeed } from "./mapgen.js";
 import { Board } from "./board.js";
 import { Robot } from "./robot.js";
 import { Deck, cardInfo } from "./deck.js";
 import { runProgram, endOfRound } from "./engine.js";
-import { DIFFICULTIES, chooseProgram, chooseUpgrades } from "./ai.js";
+import { DIFFICULTIES, chooseProgram, chooseUpgrades, chooseScrap } from "./ai.js";
 import { UPGRADES, rollOffers } from "./upgrades.js";
 import { Renderer } from "./renderer.js";
 import { ProgramUI } from "./ui.js";
@@ -255,6 +255,48 @@ function showGameOver(title, text) {
   gameOverEl.hidden = false;
 }
 
+// --- Scrap an upgrade, or take the damage? --------------------------------
+//
+// Shows the choice over the board and returns a Promise that resolves with
+// the upgrade id the player picked, or null to take the damage. runRound
+// awaits it, so the whole program pauses until you decide.
+const scrapChoiceEl = document.getElementById("scrap-choice");
+
+function askToScrap(robot, damage) {
+  const soaked = robot.has("armour") && !robot.armourUsed ? 1 : 0;
+  const after = robot.damage + damage - soaked;
+  const lockedAfter = Math.max(0, Math.min(REGISTER_COUNT, after - LOCK_DAMAGE + 1));
+  let outcome = `you'd be on ${after} damage`;
+  if (after >= MAX_DAMAGE) outcome += " and fall apart!";
+  else if (lockedAfter > robot.lockedCount) outcome += ` and ${lockedAfter} of your registers would lock.`;
+  else outcome += `, so ${Math.max(0, robot.handSize - (after - robot.damage))} cards next round.`;
+  const armour = soaked ? " (your Scrap Armour soaks 1)" : "";
+  document.getElementById("scrap-text").textContent =
+    `Lasers hit ${robot.name} for ${damage} damage${armour}. If you take it, ${outcome}`;
+
+  return new Promise((resolve) => {
+    const done = (answer) => {
+      scrapChoiceEl.hidden = true;
+      resolve(answer);
+    };
+    document.getElementById("scrap-options").replaceChildren(
+      ...[...robot.upgrades].map((id) => {
+        const u = UPGRADES[id];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.title = u.text;
+        btn.textContent = `Scrap ${u.icon} ${u.name}`;
+        btn.addEventListener("click", () => done(id));
+        return btn;
+      })
+    );
+    const takeBtn = document.getElementById("take-damage");
+    takeBtn.onclick = () => done(null);
+    scrapChoiceEl.hidden = false;
+    takeBtn.focus();
+  });
+}
+
 // A Promise that resolves after `ms` milliseconds, so we can `await` a pause.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -302,8 +344,30 @@ async function runRound() {
 
   // Step through the engine's events one at a time, pausing after each so
   // the renderer has time to animate the change.
-  for (const event of runProgram(game)) {
+  //
+  // We call program.next() by hand (instead of for...of) because sometimes
+  // the engine asks a question (a "choose" event), and the answer has to be
+  // passed back in: program.next(answer).
+  const program = runProgram(game);
+  let answer;
+  let lastBeams = [];
+  while (true) {
+    const { value: event, done } = program.next(answer);
+    answer = undefined;
+    if (done) break;
     if (game !== thisGame) return;
+    if (event.type === "choose") {
+      const { robot, damage } = event;
+      if (robot.isBot) {
+        answer = chooseScrap(robot, damage, game.difficulty);
+      } else {
+        renderer.beams = lastBeams; // keep the beams showing while you decide
+        answer = await askToScrap(robot, damage);
+        renderer.beams = [];
+        if (game !== thisGame) return;
+      }
+      continue;
+    }
     if (event.type === "register") {
       ui.highlight(event.register);
       log(`— Register ${event.register + 1} —`);
@@ -315,7 +379,7 @@ async function runRound() {
     if (event.type === "message") log(event.text);
     if (event.type === "belts") log(event.express ? "Express belts clatter along." : "Conveyor belts creak along.");
     if (event.type === "gears") log("Old gears grind round.");
-    if (event.type === "lasers") renderer.beams = event.beams;
+    if (event.type === "lasers") renderer.beams = lastBeams = event.beams;
     if (event.type === "charge") renderer.sparks(event.robot);
     if (event.type === "win") {
       log(`🏁 ${event.robot.name} has every part and is fully repaired!`);

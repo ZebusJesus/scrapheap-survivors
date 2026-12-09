@@ -61,6 +61,18 @@
         </div>
       </div>
 
+      <!-- Shown when your robot is shot and owns upgrades: scrap one to
+           block the hit, or take the damage. -->
+      <div id="scrap-choice" class="overlay choice-overlay" hidden>
+        <div class="overlay-box">
+          <h2>💥 You've been shot!</h2>
+          <p id="scrap-text"></p>
+          <p class="scrap-hint">Scrap an upgrade to block the whole hit:</p>
+          <div id="scrap-options" class="scrap-options"></div>
+          <button id="take-damage" type="button" class="primary">Take the damage</button>
+        </div>
+      </div>
+
       <!-- Shown on top of the board when the game ends. -->
       <div id="game-over" class="overlay" hidden>
         <div class="overlay-box">
@@ -87,11 +99,13 @@
       <section class="shop box">
         <div class="box-header">
           <h2 title="Three random upgrades turn up each round. Spend power points to bolt them on.">Junk Shop</h2>
-          <!-- Upgrades you own, as icons. Hover one to see what it does. -->
-          <div id="owned" class="owned" title="Your upgrades"></div>
           <span class="power" id="power" title="Power points">⚡ 0</span>
         </div>
         <div id="offers" class="offers"></div>
+
+        <!-- Every upgrade you've bolted on, and what it does. -->
+        <h3 class="yours-title">Your upgrades</h3>
+        <ul id="owned" class="owned"></ul>
       </section>
 
       <div class="status-row">

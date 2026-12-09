@@ -48,19 +48,21 @@ export class ShopUI {
       this.offersEl.replaceChildren(...robot.offers.map((id) => this.makeOffer(id)));
     }
 
-    // Upgrades you own, as little badges. Hover one to read what it does.
+    // Every upgrade you own, with what it does, so you know your abilities.
     this.ownedEl.replaceChildren(
       ...[...robot.upgrades].map((id) => {
         const u = UPGRADES[id];
-        const chip = document.createElement("span");
-        chip.className = "chip";
-        chip.title = `${u.name}: ${u.text}`;
-        chip.textContent = u.icon;
-        return chip;
+        const li = document.createElement("li");
+        li.title = `${u.kind} upgrade`;
+        li.innerHTML = `
+          <span class="owned-icon">${u.icon}</span>
+          <span><strong>${u.name}</strong><small>${u.text}</small></span>
+        `;
+        return li;
       })
     );
     if (robot.upgrades.size === 0) {
-      this.ownedEl.innerHTML = `<span class="none">no upgrades yet</span>`;
+      this.ownedEl.innerHTML = `<li class="none">None yet. Buy them above. If you get shot, you can scrap one to block the damage.</li>`;
     }
   }
 

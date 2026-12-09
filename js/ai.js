@@ -10,7 +10,7 @@
 // (it can't know what cards they'll play), but they can still be pushed and
 // they still fire their lasers.
 
-import { DX, DY } from "./constants.js";
+import { DX, DY, MAX_DAMAGE, LOCK_DAMAGE } from "./constants.js";
 import { shuffle } from "./deck.js";
 import { runProgram } from "./engine.js";
 import { UPGRADES, buyUpgrade } from "./upgrades.js";
@@ -20,19 +20,19 @@ export const DIFFICULTIES = {
     label: "Easy",
     short: "Scatterbrained",
     description: "Bots barely think: they try 8 random programs and don't mind getting hurt.",
-    tries: 8, carefulness: 0, shopping: "rarely",
+    tries: 8, carefulness: 0, shopping: "rarely", scrapping: "never",
   },
   normal: {
     label: "Normal",
     short: "Careful",
     description: "Bots try 40 programs and avoid the worst dangers.",
-    tries: 40, carefulness: 1, shopping: "randomly",
+    tries: 40, carefulness: 1, shopping: "randomly", scrapping: "to survive",
   },
   hard: {
     label: "Hard",
     short: "Cunning",
     description: "Bots try 300 programs, dodge lasers and pits, and buy upgrades wisely.",
-    tries: 300, carefulness: 3, shopping: "wisely",
+    tries: 300, carefulness: 3, shopping: "wisely", scrapping: "wisely",
   },
 };
 
@@ -169,4 +169,24 @@ export function chooseUpgrades(robot, difficulty) {
     }
   }
   return bought;
+}
+
+// --- Scrapping an upgrade to block a laser -----------------------------------
+//
+// A bot has been shot. Returns the id of the upgrade to scrap (its least
+// valuable one), or null to take the damage.
+//   Easy bots never think of it.
+//   Normal bots only do it to avoid falling apart.
+//   Hard bots also do it to stop a register locking, if the upgrade is cheap.
+export function chooseScrap(robot, damage, difficulty) {
+  const { scrapping } = DIFFICULTIES[difficulty];
+  if (scrapping === "never" || robot.upgrades.size === 0) return null;
+
+  const soaked = robot.has("armour") && !robot.armourUsed ? 1 : 0;
+  const damageAfter = robot.damage + damage - soaked;
+  const cheapest = [...robot.upgrades].sort((a, b) => UPGRADES[a].value - UPGRADES[b].value)[0];
+
+  if (damageAfter >= MAX_DAMAGE) return cheapest;
+  if (scrapping === "wisely" && damageAfter >= LOCK_DAMAGE && UPGRADES[cheapest].value <= 6) return cheapest;
+  return null;
 }
