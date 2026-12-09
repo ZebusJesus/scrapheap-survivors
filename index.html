@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gearbot Gauntlet</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <h1>Gearbot Gauntlet</h1>
+    <p class="subtitle">Milestone 1: drive a robot around the factory floor</p>
+  </header>
+
+  <main>
+    <!-- The whole board is drawn with JavaScript onto this canvas. -->
+    <canvas id="board" width="600" height="600"></canvas>
+
+    <aside class="panel">
+      <h2>Controls</h2>
+      <ul class="keys">
+        <li><kbd>↑</kbd> Move forward 1</li>
+        <li><kbd>↓</kbd> Back up 1</li>
+        <li><kbd>←</kbd> Turn left</li>
+        <li><kbd>→</kbd> Turn right</li>
+        <li><kbd>R</kbd> Reset robot</li>
+      </ul>
+
+      <h2>Robot</h2>
+      <dl id="status"></dl>
+
+      <h2>Log</h2>
+      <ol id="log"></ol>
+    </aside>
+  </main>
+
+  <!-- type="module" lets our JS files import each other. -->
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

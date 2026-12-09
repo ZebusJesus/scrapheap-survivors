@@ -1,0 +1,10 @@
+{
+  "name": "gearbot-gauntlet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A browser game about programming factory robots to race between checkpoints.",
+  "type": "module",
+  "scripts": {
+    "start": "node serve.js"
+  }
+}
