@@ -9,7 +9,7 @@
 <body>
   <header>
     <h1>Gearbot Gauntlet</h1>
-    <p class="subtitle">Milestone 2: program your robot with cards</p>
+    <p class="subtitle">Milestone 3: race the bots, and push them out of the way</p>
   </header>
 
   <main>
@@ -38,6 +38,7 @@
         Click cards in your hand to fill the five registers, in order.
         Click a register to give its card back. Then press
         <strong>Run program</strong>. Reach the checkpoints 1, 2, 3 in order.
+        Higher-priority cards go first, and moving into a robot pushes it.
       </p>
       <ul class="keys">
         <li><kbd>1</kbd>–<kbd>9</kbd> Pick a card</li>
@@ -45,8 +46,8 @@
         <li><kbd>Enter</kbd> Run program</li>
       </ul>
 
-      <h2>Robot</h2>
-      <dl id="status"></dl>
+      <h2>Robots · round <span id="round">0</span></h2>
+      <ul id="robots" class="robots"></ul>
 
       <h2>Log</h2>
       <ol id="log"></ol>

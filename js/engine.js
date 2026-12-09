@@ -11,7 +11,7 @@
 
 import { REGISTER_COUNT, uTurn } from "./constants.js";
 import { cardInfo } from "./deck.js";
-import { stepRobot, rotateRobot, checkCheckpoint } from "./robot.js";
+import { moveOneSquare, rotateRobot, checkCheckpoint, respawnRobot } from "./robot.js";
 
 // Runs every register for every robot. Yields events like:
 //   { type: "register", register }     a new register starts
@@ -35,7 +35,7 @@ export function* runProgram(game) {
       if (robot.destroyed) continue;
       const card = robot.registers[r];
       yield { type: "card", robot, card };
-      yield* playCard(robot, board, card);
+      yield* playCard(robot, board, robots, card);
     }
 
     // At the end of each register, robots touch checkpoints.
@@ -53,7 +53,7 @@ export function* runProgram(game) {
 
 // Carry out one card. `yield*` hands each of this generator's events
 // straight up to whoever is running runProgram.
-function* playCard(robot, board, card) {
+function* playCard(robot, board, robots, card) {
   const info = cardInfo(card);
 
   if (info.turn) {
@@ -62,13 +62,26 @@ function* playCard(robot, board, card) {
     return;
   }
 
-  // Moving: one square at a time so walls and pits stop the robot partway.
+  // Moving: one square at a time so walls, pits and other robots are
+  // handled partway through a Move 2 or Move 3.
   const dir = info.move > 0 ? robot.dir : uTurn(robot.dir);
   for (let i = 0; i < Math.abs(info.move); i++) {
-    const result = stepRobot(robot, board, dir);
-    if (result.message) yield { type: "message", text: result.message };
+    const result = moveOneSquare(robot, dir, board, robots);
+    for (const text of result.messages) yield { type: "message", text };
     if (result.blocked) return;
     yield { type: "step", robot };
     if (robot.destroyed) return;
   }
+}
+
+// At the end of a round, rebuild every destroyed robot.
+// Returns log messages.
+export function rebuildRobots(game) {
+  const messages = [];
+  for (const robot of game.robots) {
+    if (!robot.destroyed) continue;
+    respawnRobot(robot, game.board, game.robots);
+    messages.push(`${robot.name} is rebuilt at its last checkpoint.`);
+  }
+  return messages;
 }

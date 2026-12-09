@@ -24,7 +24,8 @@ Then open http://localhost:8080.
 | `js/constants.js` | Directions, turning helpers, tile characters, card types |
 | `js/levels.js` | Board layouts stored as **data** (strings plus a wall list) |
 | `js/board.js` | `Board` class: what's on each square, and whether a wall blocks a move |
-| `js/robot.js` | `Robot` class plus single-step movement, rotation and checkpoint rules |
+| `js/robot.js` | `Robot` class plus movement with pushing, rotation, checkpoints and respawning |
+| `js/ai.js` | How bots choose their programs (random for now) |
 | `js/deck.js` | Builds the 84-card deck, shuffles it, deals hands, reshuffles discards |
 | `js/engine.js` | Runs everyone's program, register by register, as a **generator** |
 | `js/ui.js` | The hand and register slots: clicking and keyboard shortcuts |
@@ -33,7 +34,9 @@ Then open http://localhost:8080.
 
 ## How to play (so far)
 
-Each round you're dealt 9 cards. Click cards (or press `1`–`9`) to fill your 5 registers in order. Click a register (or press Backspace) to take a card back. Then press **Run program** (or Enter) and watch your robot carry it out. Touch checkpoints 1, 2 and 3 in order to win.
+Each round you're dealt 9 cards. Click cards (or press `1`–`9`) to fill your 5 registers in order. Click a register (or press Backspace) to take a card back. Then press **Run program** (or Enter) and watch your robot carry it out. Touch checkpoints 1, 2 and 3 in order, before the three bots do, to win.
+
+In each register, every robot's card is revealed and the **highest priority goes first**. Driving into another robot **pushes** it (and anything behind it). A wall anywhere along the line stops the whole push, and pushed robots can be shoved into pits or off the board.
 
 ### Ideas worth noticing
 
@@ -44,13 +47,15 @@ Each round you're dealt 9 cards. Click cards (or press `1`–`9`) to fill your 5
 - **Levels are data.** To design a new board, edit the strings in `levels.js`: `.` is floor, `O` is a pit and `1`–`9` are checkpoints.
 - **The engine is a generator (`function*`).** It works out the rules from top to bottom and `yield`s an event each time something visible happens. `main.js` loops over those events with `for...of`, pausing (`await sleep(...)`) after each one, so the rules never have to know about timing or animation.
 - **Animation is "where it is" vs "where it's drawn".** The game moves a robot instantly. Each frame, the renderer slides the *drawn* position a fraction of the way towards the real one, which gives a smooth glide that slows as it arrives. Destroyed robots fade and shrink out.
+- **Pushing is a chain.** `moveOneSquare` first walks forward to collect every robot in the line and checks each edge for walls. Only if the whole chain can move does everyone move. "Check everything, then act" avoids half-finished moves.
+- **Respawning searches in rings.** If your spawn square is taken, `respawnRobot` tries every square 1 step away, then 2, and so on (Manhattan distance), and picks the first free, safe one.
 - **Card data isn't copied onto every card.** Each card is just `{ id, type, priority }`. Its label, icon and movement come from `CARD_TYPES`, so changing a card type in one place changes every copy.
 
 ## Roadmap
 
 1. ✅ Board renders and one robot is driven with the arrow keys (walls, pits, board edge, checkpoints)
 2. ✅ Cards and deck: deal 9 cards, program 5 registers, run the program with animation
-3. ⬜ Multiple robots: card priority, pushing, destruction
+3. ✅ Multiple robots: card priority, pushing, destruction
 4. ⬜ Board elements: conveyor belts (normal and express), gears, lasers, damage
 5. ⬜ Respawning, locked registers, lives, a win screen
 6. ⬜ AI opponents, a game log, polish
@@ -61,3 +66,5 @@ Each round you're dealt 9 cards. Click cards (or press `1`–`9`) to fill your 5
 - Change the `DELAYS` in `main.js` to speed up or slow down how programs play out, or add a "fast" checkbox.
 - Make cards draggable into registers (look up the HTML `draggable` attribute and the `dragstart`/`drop` events).
 - Add a new card type to `CARD_TYPES`, such as "Move 4". What else needs to change? (Hint: nothing!)
+- Make the bots a little less reckless: in `ai.js`, avoid choosing "Back Up" as the first card when the robot is on the bottom row.
+- Change `ROBOT_SETUP` in `main.js` to play against 1 or 2 bots instead of 3.

@@ -33,27 +33,80 @@ export class Robot {
   }
 }
 
-// Move a robot ONE square in direction `dir`.
-// Returns a message for the log, or null if nothing worth logging happened.
-// Check robot.destroyed afterwards to see whether it survived.
-// It also returns whether the robot was blocked, so callers can stop early.
-export function stepRobot(robot, board, dir) {
-  if (board.isBlocked(robot.x, robot.y, dir)) {
-    return { blocked: true, message: `${robot.name} bumps into a wall.` };
+// The robot standing on (x, y), or null. Destroyed robots aren't on the board.
+export function robotAt(robots, x, y) {
+  return robots.find((r) => !r.destroyed && r.x === x && r.y === y) ?? null;
+}
+
+// Move `mover` ONE square in direction `dir`, pushing any robots in the way.
+//
+// Pushing works as a chain: if A moves into B, B is pushed; if B is pushed
+// into C, C is pushed too, and so on. If there is a wall anywhere along the
+// chain, NOBODY moves. Pushed robots can be shoved into pits or off the board.
+//
+// Returns { blocked, messages }. Check each robot's .destroyed afterwards.
+export function moveOneSquare(mover, dir, board, robots) {
+  // 1. Work out who is in the chain, and whether a wall stops it.
+  const chain = [mover];
+  let x = mover.x;
+  let y = mover.y;
+  while (true) {
+    if (board.isBlocked(x, y, dir)) {
+      const message = chain.length === 1
+        ? `${mover.name} bumps into a wall.`
+        : `${mover.name} can't push ${names(chain.slice(1))}: there's a wall in the way.`;
+      return { blocked: true, messages: [message] };
+    }
+    x += DX[dir];
+    y += DY[dir];
+    const next = robotAt(robots, x, y);
+    if (!next) break; // empty square: the chain ends here
+    chain.push(next);
   }
 
-  robot.x += DX[dir];
-  robot.y += DY[dir];
+  // 2. Everybody in the chain moves one square.
+  const messages = [];
+  if (chain.length > 1) messages.push(`${mover.name} pushes ${names(chain.slice(1))}.`);
 
-  if (!board.isOnBoard(robot.x, robot.y)) {
-    robot.destroyed = true;
-    return { blocked: false, message: `${robot.name} drives off the edge of the board!` };
+  for (const robot of chain) {
+    robot.x += DX[dir];
+    robot.y += DY[dir];
+    if (!board.isOnBoard(robot.x, robot.y)) {
+      robot.destroyed = true;
+      messages.push(`${robot.name} goes off the edge of the board!`);
+    } else if (board.isPit(robot.x, robot.y)) {
+      robot.destroyed = true;
+      messages.push(`${robot.name} falls into a pit!`);
+    }
   }
-  if (board.isPit(robot.x, robot.y)) {
-    robot.destroyed = true;
-    return { blocked: false, message: `${robot.name} falls into a pit!` };
+  return { blocked: false, messages };
+}
+
+function names(robots) {
+  return robots.map((r) => r.name).join(" and ");
+}
+
+// Bring a destroyed robot back at its spawn point. If another robot is
+// standing there, use the nearest free, safe square instead.
+// Searches outwards in growing "rings" of distance 1, 2, 3...
+export function respawnRobot(robot, board, robots) {
+  const { x: sx, y: sy } = robot.spawn;
+  const isFree = (x, y) =>
+    board.isOnBoard(x, y) && !board.isPit(x, y) && !robotAt(robots, x, y);
+
+  for (let dist = 0; dist < board.width + board.height; dist++) {
+    for (let dy = -dist; dy <= dist; dy++) {
+      for (let dx = -dist; dx <= dist; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) !== dist) continue; // only this ring
+        if (isFree(sx + dx, sy + dy)) {
+          robot.respawn();
+          robot.x = sx + dx;
+          robot.y = sy + dy;
+          return;
+        }
+      }
+    }
   }
-  return { blocked: false, message: null };
 }
 
 export function rotateRobot(robot, how) {

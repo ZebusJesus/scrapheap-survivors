@@ -26,6 +26,9 @@ export class Renderer {
     // remember where each robot is DRAWN, and glide that towards the real
     // position a little every frame.
     this.views = new Map();
+
+    // The robot whose card is currently being played (or null).
+    this.activeRobot = null;
   }
 
   // Start drawing every frame, about 60 times a second.
@@ -48,8 +51,26 @@ export class Renderer {
     this.drawWalls();
     for (const robot of robots) {
       const view = this.updateView(robot, dt);
-      if (view.alpha > 0.01) this.drawRobot(robot, view);
+      if (view.alpha < 0.01) continue;
+      if (robot === this.activeRobot) this.drawHighlight(robot, view);
+      this.drawRobot(robot, view);
     }
+  }
+
+  // A glowing ring under the robot whose card is being played.
+  drawHighlight(robot, view) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    ctx.save();
+    ctx.globalAlpha = view.alpha;
+    ctx.strokeStyle = robot.color;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = robot.color;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(view.x * TILE_SIZE + c, view.y * TILE_SIZE + c, c - 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Move the drawn position part of the way towards the real one.
