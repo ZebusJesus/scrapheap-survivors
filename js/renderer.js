@@ -37,6 +37,9 @@ export class Renderer {
     // The robot whose card is currently being played (or null).
     this.activeRobot = null;
 
+    // The player's next required checkpoint, used only for visual emphasis.
+    this.targetCheckpoint = null;
+
     // Laser beams to flash this frame (set by main.js during the laser phase).
     this.beams = [];
 
@@ -441,8 +444,18 @@ export class Renderer {
     const { ctx, board } = this;
     const c = TILE_SIZE / 2;
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 3 + number);
+    const target = number === this.targetCheckpoint;
 
     ctx.save();
+    if (target) {
+      ctx.strokeStyle = "#fff4c7";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(px + c, py + c, c - 2 + pulse * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.shadowColor = COLORS.part;
     ctx.shadowBlur = 6 + pulse * 8;
     ctx.fillStyle = "#3a2f22";
@@ -483,7 +496,8 @@ export class Renderer {
       const { x, y } = board.checkpoints[number];
       const bx = x * TILE_SIZE + TILE_SIZE - 10;
       const by = y * TILE_SIZE + 10;
-      ctx.fillStyle = COLORS.part;
+      const target = number === this.targetCheckpoint;
+      ctx.fillStyle = target ? "#fff4c7" : COLORS.part;
       ctx.beginPath();
       ctx.arc(bx, by, 8, 0, Math.PI * 2);
       ctx.fill();

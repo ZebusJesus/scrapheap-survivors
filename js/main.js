@@ -421,6 +421,7 @@ function onStart(msg) {
   const who = people > 1 ? `${people} players and ${4 - people} ${DIFFICULTIES[msg.difficulty].label.toLowerCase()} bots` : `${DIFFICULTIES[msg.difficulty].label.toLowerCase()} junkbots`;
   log(`${board.name}, ${who}. Grab the ${parts}!`);
   $("parts-rule").textContent = board.parts.map((p, i) => `${p.icon}${i + 1}`).join(", ");
+  setHudStatus("Round ready");
   updateStatus();
 }
 
@@ -439,6 +440,7 @@ function onRound(msg) {
     wasOut = true;
     ui.setEnabled(false);
     shop.setEnabled(false);
+    setHudStatus("Out of the game");
   } else {
     wasOut = false;
     if (robot.lockedCount > 0 && !msg.submitted) {
@@ -449,6 +451,7 @@ function onRound(msg) {
     ui.setEnabled(!msg.submitted);
     shop.setRobot(robot);
     shop.setEnabled(!msg.submitted);
+    setHudStatus(msg.submitted ? "Program submitted · waiting" : "Programming · fill your registers");
   }
   startCountdown(msg.submitted ? null : msg.seconds);
   updateStatus();
@@ -549,21 +552,42 @@ function onEvent(msg) {
     }
     ui.highlight(event.register);
     log(`— Register ${event.register + 1} —`);
+    setHudStatus(`Resolving register ${event.register + 1}`);
   }
   if (event.type === "card") {
     renderer.activeRobot = robot;
     log(`${robot.name} plays ${cardInfo(event.card).label} (${event.card.priority}).`);
+    setHudStatus(`${robot.name} is playing ${cardInfo(event.card).label}`);
   }
-  if (event.type === "message") log(event.text);
-  if (event.type === "belts") log(event.express ? "Express belts clatter along." : "Conveyor belts creak along.");
-  if (event.type === "gears") log("Old gears grind round.");
+  if (event.type === "message") {
+    log(event.text);
+    const kind = feedbackKind(event.text);
+    if (kind === "part") setHudStatus(event.text, "part");
+    else if (kind === "damage") setHudStatus(event.text, "damage");
+    else if (kind === "charge") setHudStatus(event.text, "charge");
+  }
+  if (event.type === "belts") {
+    log(event.express ? "Express belts clatter along." : "Conveyor belts creak along.");
+    setHudStatus(event.express ? "Express belts moving" : "Belts moving");
+  }
+  if (event.type === "gears") {
+    log("Old gears grind round.");
+    setHudStatus("Gears turning");
+  }
   if (event.type === "lasers") {
     renderer.beams = lastBeams = event.beams;
     clearTimeout(beamTimer);
     beamTimer = setTimeout(() => (renderer.beams = []), DELAYS.lasers); // beams only flash
+    setHudStatus("Lasers firing", "damage");
   }
-  if (event.type === "charge") renderer.sparks(robot);
-  if (event.type === "win") log(`🏁 ${robot.name} has every part and is fully repaired!`);
+  if (event.type === "charge") {
+    renderer.sparks(robot);
+    setHudStatus(`${robot.name} charged · +1 ⚡`, "charge");
+  }
+  if (event.type === "win") {
+    log(`🏁 ${robot.name} has every part and is fully repaired!`);
+    setHudStatus(`${robot.name} wins`, "win");
+  }
   updateStatus();
 }
 
@@ -651,6 +675,7 @@ function onGameOver({ how, winner: winnerSeat, round }) {
   ui.setEnabled(false);
   shop.setEnabled(false);
   startCountdown(null);
+  setHudStatus(winner === robot ? "Victory · run complete" : "Game over", winner === robot ? "win" : "damage");
 }
 
 $("play-again").addEventListener("click", () => {
@@ -668,7 +693,33 @@ $("play-again").addEventListener("click", () => {
 function log(message) {
   const li = document.createElement("li");
   li.textContent = message;
+  const kind = feedbackKind(message);
+  if (kind) li.dataset.feedback = kind;
   logEl.prepend(li); // newest at the top
+}
+
+function feedbackKind(message) {
+  const text = String(message).toLowerCase();
+  if (/grabs the|collected|part \d/.test(text)) return "part";
+  if (/charges? up|charging/.test(text)) return "charge";
+  if (/falls apart|wrecked|damage|destroyed|out of lives/.test(text)) return "damage";
+  if (/lasers? firing|laser|shot/.test(text)) return "damage";
+  if (/wins|every part|last bot ticking/.test(text)) return "win";
+  if (/belt/.test(text)) return "belt";
+  if (/gear/.test(text)) return "gear";
+  return "";
+}
+
+let hudFeedbackTimer = null;
+function setHudStatus(text, feedback = "") {
+  const hud = $("round-hud");
+  $("hud-status").textContent = text;
+  clearTimeout(hudFeedbackTimer);
+  hud.classList.remove("feedback-part", "feedback-damage", "feedback-charge", "feedback-win");
+  if (feedback) {
+    hud.classList.add(`feedback-${feedback}`);
+    hudFeedbackTimer = setTimeout(() => hud.classList.remove(`feedback-${feedback}`), 900);
+  }
 }
 
 // Names come from players, so they must never be treated as HTML.
@@ -681,6 +732,18 @@ function updateStatus() {
   const { board } = game;
   const total = board.checkpointCount;
   $("round").textContent = game.round;
+  $("hud-round").textContent = game.round;
+  const robot = me();
+  if (!robot) return;
+  const complete = robot.nextCheckpoint > total;
+  $("hud-progress").textContent = `${Math.min(total, robot.nextCheckpoint - 1)} / ${total}`;
+  if (complete) {
+    $("hud-part").textContent = "All parts collected";
+  } else {
+    const partNumber = robot.nextCheckpoint;
+    $("hud-part").textContent = `${board.partIcon(partNumber)} ${board.partName(partNumber)} · #${partNumber}`;
+  }
+  renderer.targetCheckpoint = complete ? null : robot.nextCheckpoint;
   robotListEl.replaceChildren(
     ...game.robots.map((robot) => {
       const li = document.createElement("li");
