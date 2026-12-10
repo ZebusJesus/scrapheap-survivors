@@ -46,6 +46,11 @@ export class Renderer {
     // Little sparks that fly off robots charging up.
     this.particles = [];
 
+    this.reducedMotion = false;
+    this.robotFeedback = new Map();
+    this.shakeLife = 0;
+    this.flash = null;
+
     // Seconds since the game started: drives moving belts, gears and sludge.
     this.time = 0;
   }
@@ -62,6 +67,9 @@ export class Renderer {
     this.views.clear();
     this.particles = [];
     this.beams = [];
+    this.robotFeedback.clear();
+    this.shakeLife = 0;
+    this.flash = null;
 
     // Where each wall laser would reach on an empty board. Drawn faintly
     // so players can see the danger zone.
@@ -74,6 +82,15 @@ export class Renderer {
     // copy that onto the screen each frame. Much faster than redrawing
     // hundreds of specks 60 times a second.
     this.floor = this.paintFloor();
+  }
+
+  setReducedMotion(reduced) {
+    this.reducedMotion = Boolean(reduced);
+    if (this.reducedMotion) {
+      this.particles = this.particles.slice(-6);
+      this.shakeLife = 0;
+      this.flash = null;
+    }
   }
 
   // Start drawing every frame, about 60 times a second.
@@ -94,6 +111,14 @@ export class Renderer {
     this.time += dt;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(this.floor, 0, 0);
+    ctx.save();
+    if (this.shakeLife > 0) {
+      this.shakeLife -= dt;
+      if (!this.reducedMotion) {
+        const strength = 5 * Math.min(1, this.shakeLife * 8);
+        ctx.translate((Math.random() * 2 - 1) * strength, (Math.random() * 2 - 1) * strength);
+      }
+    }
     this.drawTiles();
     this.drawLaserPaths();
     this.drawWalls();
@@ -103,11 +128,24 @@ export class Renderer {
       if (view.alpha < 0.01) continue;
       if (robot === this.activeRobot) this.drawHighlight(robot, view);
       this.drawRobot(robot, view);
+      this.drawRobotFeedback(robot, view, dt);
     }
     this.drawBeams();
     this.drawParticles(dt);
     // Last, so walls, lasers and robots never hide the order players need.
     this.drawPartNumbers();
+    ctx.restore();
+    if (this.flash) {
+      this.flash.life -= dt;
+      if (!this.reducedMotion) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.flash.life * 2.5);
+        ctx.fillStyle = this.flash.color;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+      if (this.flash.life <= 0) this.flash = null;
+    }
   }
 
   // --- The floor (painted once) ---
@@ -222,7 +260,7 @@ export class Renderer {
   sparks(robot) {
     const cx = (robot.x + 0.5) * TILE_SIZE;
     const cy = (robot.y + 0.5) * TILE_SIZE;
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < (this.reducedMotion ? 6 : 18); i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = 40 + Math.random() * 80;
       this.particles.push({
@@ -230,8 +268,101 @@ export class Renderer {
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         life: 0.5 + Math.random() * 0.4,
+        color: COLORS.chargerGlow,
+        size: 3,
       });
     }
+    this.feedbackRobot(robot, "charge", "#5ff2ff");
+  }
+
+  burst(robot, kind = "collect") {
+    if (!robot) return;
+    const cx = (robot.x + 0.5) * TILE_SIZE;
+    const cy = (robot.y + 0.5) * TILE_SIZE;
+    const palette = {
+      collect: ["#e8b23a", "#fff4c7"],
+      push: ["#b8aa98", "#ece3d6"],
+      destroy: ["#e04848", "#ff9a55"],
+      respawn: ["#5ff2ff", "#ffffff"],
+      purchase: ["#f0a23a", "#fff4c7"],
+    };
+    const colors = palette[kind] ?? palette.collect;
+    const count = this.reducedMotion ? 5 : (kind === "destroy" ? 22 : 14);
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 35 + Math.random() * (kind === "destroy" ? 110 : 75);
+      this.particles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.45 + Math.random() * 0.45,
+        color: colors[i % colors.length],
+        size: kind === "destroy" ? 4 : 3,
+      });
+    }
+  }
+
+  collect(robot) {
+    this.burst(robot, "collect");
+    this.feedbackRobot(robot, "collect", "#e8b23a");
+  }
+
+  push(robot) {
+    this.burst(robot, "push");
+    this.feedbackRobot(robot, "push", "#ece3d6");
+  }
+
+  damage(robot) {
+    if (robot) this.feedbackRobot(robot, "damage", "#e04848");
+    if (!this.reducedMotion) this.flash = { color: "rgba(224,72,72,0.42)", life: 0.18 };
+    this.shakeLife = this.reducedMotion ? 0 : 0.16;
+  }
+
+  destroyRobot(robot) {
+    this.burst(robot, "destroy");
+    this.feedbackRobot(robot, "destroy", "#e04848");
+    if (!this.reducedMotion) this.flash = { color: "rgba(224,72,72,0.50)", life: 0.22 };
+    this.shakeLife = this.reducedMotion ? 0 : 0.24;
+  }
+
+  respawnRobot(robot) {
+    this.burst(robot, "respawn");
+    this.feedbackRobot(robot, "respawn", "#5ff2ff");
+  }
+
+  purchase(robot) {
+    this.burst(robot, "purchase");
+    this.feedbackRobot(robot, "purchase", "#f0a23a");
+  }
+
+  feedbackRobot(robot, kind, color) {
+    if (!robot) return;
+    this.robotFeedback.set(robot, { kind, color, life: kind === "collect" ? 0.8 : 0.5 });
+  }
+
+  drawRobotFeedback(robot, view, dt) {
+    const feedback = this.robotFeedback.get(robot);
+    if (!feedback) return;
+    feedback.life -= dt;
+    if (feedback.life <= 0) {
+      this.robotFeedback.delete(robot);
+      return;
+    }
+
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    const cx = view.x * TILE_SIZE + c;
+    const cy = view.y * TILE_SIZE + c;
+    ctx.save();
+    ctx.strokeStyle = feedback.color;
+    ctx.lineWidth = feedback.kind === "damage" ? 5 : 3;
+    ctx.globalAlpha = Math.min(1, feedback.life * 3);
+    ctx.shadowColor = feedback.color;
+    ctx.shadowBlur = this.reducedMotion ? 4 : 12;
+    ctx.beginPath();
+    ctx.arc(cx, cy, c - 4 + (0.5 - feedback.life) * 12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   drawParticles(dt) {
@@ -242,8 +373,9 @@ export class Renderer {
       p.vy += 120 * dt; // a little gravity
       p.life -= dt;
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
-      ctx.fillStyle = COLORS.chargerGlow;
-      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+      ctx.fillStyle = p.color ?? COLORS.chargerGlow;
+      const size = p.size ?? 3;
+      ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
     }
     ctx.globalAlpha = 1;
     this.particles = this.particles.filter((p) => p.life > 0);

@@ -64,6 +64,10 @@ header {
 .round-hud.feedback-damage { border-color: var(--danger); box-shadow: inset 0 0 12px rgba(224, 72, 72, 0.22); }
 .round-hud.feedback-charge { border-color: var(--power); box-shadow: inset 0 0 12px rgba(95, 242, 255, 0.18); }
 .round-hud.feedback-win { border-color: var(--accent); box-shadow: inset 0 0 16px rgba(240, 162, 58, 0.38); }
+.round-hud.feedback-belt { border-color: #9aa3ad; box-shadow: inset 0 0 10px rgba(154, 163, 173, 0.16); }
+.round-hud.feedback-gear { border-color: #c8a56a; box-shadow: inset 0 0 10px rgba(200, 165, 106, 0.16); }
+.round-hud.feedback-push { border-color: #ece3d6; box-shadow: inset 0 0 10px rgba(236, 227, 214, 0.14); }
+.round-hud.feedback-purchase, .round-hud.feedback-respawn { border-color: var(--power); box-shadow: inset 0 0 12px rgba(95, 242, 255, 0.18); }
 
 h1 {
   margin: 0;
@@ -74,6 +78,9 @@ h1 {
 }
 
 .subtitle { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.music-controls { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.motion-option { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 0.78rem; cursor: pointer; }
+.motion-option input { accent-color: var(--accent); }
 
 main {
   display: flex;
@@ -278,6 +285,14 @@ canvas {
 @keyframes sand-shake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
 @media (prefers-reduced-motion: reduce) {
   .sandglass .sand-stream, .sandglass.hurry svg { animation: none; }
+}
+
+body[data-reduced-motion="true"] *,
+body[data-reduced-motion="true"] *::before,
+body[data-reduced-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
 }
 
 /* Small / Medium / Large: three buttons in a row, one picked. */

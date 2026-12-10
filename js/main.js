@@ -22,7 +22,7 @@ import { DELAYS, PROGRAM_SECONDS } from "./host.js";
 import { startLocalGame } from "./local.js";
 import { OnlineConnection, savedRoom, forgetRoom } from "./online.js";
 import { Renderer } from "./renderer.js";
-import { ProgramUI } from "./ui.js";
+import { ProgramUI, feedbackKind } from "./ui.js";
 import { ShopUI } from "./shop-ui.js";
 import { ChipTune } from "./music.js";
 
@@ -58,7 +58,12 @@ const shop = new ShopUI({
   offersEl: $("offers"),
   ownedEl: $("owned"),
   powerEl: $("power"),
-  onBuy: (robot, id) => connection?.send({ type: "buy", upgrade: id }),
+  onBuy: (robot, id) => {
+    connection?.send({ type: "buy", upgrade: id });
+    music.effect("purchase");
+    renderer.purchase(robot);
+    setHudStatus("Upgrade purchased", "purchase");
+  },
 });
 
 // --- Music ---------------------------------------------------------------------
@@ -71,6 +76,7 @@ const music = new ChipTune();
 window.music = music; // try music.step or music.setVolume(1) in the console
 const muteBtn = $("mute-btn");
 const volumeEl = $("volume");
+const reducedMotionEl = $("reduced-motion");
 
 music.setVolume(Number(localStorage.getItem("musicVolume") ?? 50) / 100);
 music.setMuted(localStorage.getItem("musicMuted") === "true");
@@ -103,6 +109,30 @@ volumeEl.addEventListener("input", () => {
   music.start();
   showMusicControls();
 });
+
+const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+const savedReducedMotion = localStorage.getItem("reducedMotion");
+let reducedMotion = savedReducedMotion === null
+  ? reducedMotionQuery.matches
+  : savedReducedMotion === "true";
+reducedMotionEl.checked = reducedMotion;
+applyReducedMotion();
+reducedMotionEl.addEventListener("change", () => {
+  reducedMotion = reducedMotionEl.checked;
+  localStorage.setItem("reducedMotion", String(reducedMotion));
+  applyReducedMotion();
+});
+reducedMotionQuery.addEventListener?.("change", (event) => {
+  if (localStorage.getItem("reducedMotion") !== null) return;
+  reducedMotion = event.matches;
+  reducedMotionEl.checked = reducedMotion;
+  applyReducedMotion();
+});
+
+function applyReducedMotion() {
+  document.body.dataset.reducedMotion = reducedMotion ? "true" : "false";
+  renderer.setReducedMotion(reducedMotion);
+}
 window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type === "text") return; // typing a name
   if (e.key === "m" || e.key === "M") toggleMute();
@@ -393,7 +423,7 @@ function handleMessage(msg) {
     case "waiting": onWaiting(msg); break;
     case "private": applyPrivate(msg.you); ui.render(); shop.render(); break;
     case "state": applyRobots(msg.robots); updateStatus(); break;
-    case "log": log(msg.text); break;
+    case "log": log(msg.text); handleTextFeedback(msg.text); break;
     case "event": onEvent(msg); break;
     case "ask-scrap": onAskScrap(msg); break;
     case "game-over": onGameOver(msg); break;
@@ -556,8 +586,12 @@ function onEvent(msg) {
   }
   if (event.type === "card") {
     renderer.activeRobot = robot;
+    music.effect("card");
     log(`${robot.name} plays ${cardInfo(event.card).label} (${event.card.priority}).`);
     setHudStatus(`${robot.name} is playing ${cardInfo(event.card).label}`);
+  }
+  if (event.type === "step") {
+    music.effect("move");
   }
   if (event.type === "message") {
     log(event.text);
@@ -565,26 +599,32 @@ function onEvent(msg) {
     if (kind === "part") setHudStatus(event.text, "part");
     else if (kind === "damage") setHudStatus(event.text, "damage");
     else if (kind === "charge") setHudStatus(event.text, "charge");
+    handleTextFeedback(event.text);
   }
   if (event.type === "belts") {
+    music.effect("belt");
     log(event.express ? "Express belts clatter along." : "Conveyor belts creak along.");
-    setHudStatus(event.express ? "Express belts moving" : "Belts moving");
+    setHudStatus(event.express ? "Express belts moving" : "Belts moving", "belt");
   }
   if (event.type === "gears") {
+    music.effect("gear");
     log("Old gears grind round.");
-    setHudStatus("Gears turning");
+    setHudStatus("Gears turning", "gear");
   }
   if (event.type === "lasers") {
+    music.effect("laser");
     renderer.beams = lastBeams = event.beams;
     clearTimeout(beamTimer);
     beamTimer = setTimeout(() => (renderer.beams = []), DELAYS.lasers); // beams only flash
     setHudStatus("Lasers firing", "damage");
   }
   if (event.type === "charge") {
+    music.effect("charge");
     renderer.sparks(robot);
     setHudStatus(`${robot.name} charged · +1 ⚡`, "charge");
   }
   if (event.type === "win") {
+    music.effect("win");
     log(`🏁 ${robot.name} has every part and is fully repaired!`);
     setHudStatus(`${robot.name} wins`, "win");
   }
@@ -646,6 +686,7 @@ function onGameOver({ how, winner: winnerSeat, round }) {
   game.over = true;
   const robot = me();
   const winner = winnerSeat === null ? null : game.robots[winnerSeat];
+  if (winner) music.effect("win");
   const rounds = `${round} round${round === 1 ? "" : "s"}`;
   let title;
   let text;
@@ -698,16 +739,31 @@ function log(message) {
   logEl.prepend(li); // newest at the top
 }
 
-function feedbackKind(message) {
-  const text = String(message).toLowerCase();
-  if (/grabs the|collected|part \d/.test(text)) return "part";
-  if (/charges? up|charging/.test(text)) return "charge";
-  if (/falls apart|wrecked|damage|destroyed|out of lives/.test(text)) return "damage";
-  if (/lasers? firing|laser|shot/.test(text)) return "damage";
-  if (/wins|every part|last bot ticking/.test(text)) return "win";
-  if (/belt/.test(text)) return "belt";
-  if (/gear/.test(text)) return "gear";
-  return "";
+function robotNamedIn(text) {
+  if (!game) return null;
+  return game.robots.find((robot) => text.includes(robot.name)) ?? null;
+}
+
+function handleTextFeedback(text) {
+  const kind = feedbackKind(text);
+  const robot = robotNamedIn(text);
+  if (kind === "part") {
+    music.effect("collect");
+    renderer.collect(robot);
+  } else if (kind === "damage") {
+    music.effect("damage");
+    if (/falls apart|tumbles off|sinks into/.test(text.toLowerCase())) renderer.destroyRobot(robot);
+    else renderer.damage(robot);
+  } else if (kind === "push") {
+    music.effect("push");
+    renderer.push(robot);
+  } else if (kind === "purchase") {
+    music.effect("purchase");
+    renderer.purchase(robot);
+  } else if (kind === "respawn") {
+    music.effect("respawn");
+    renderer.respawnRobot(robot);
+  }
 }
 
 let hudFeedbackTimer = null;
@@ -715,7 +771,7 @@ function setHudStatus(text, feedback = "") {
   const hud = $("round-hud");
   $("hud-status").textContent = text;
   clearTimeout(hudFeedbackTimer);
-  hud.classList.remove("feedback-part", "feedback-damage", "feedback-charge", "feedback-win");
+  hud.classList.remove("feedback-part", "feedback-damage", "feedback-charge", "feedback-win", "feedback-belt", "feedback-gear", "feedback-push", "feedback-purchase", "feedback-respawn");
   if (feedback) {
     hud.classList.add(`feedback-${feedback}`);
     hudFeedbackTimer = setTimeout(() => hud.classList.remove(`feedback-${feedback}`), 900);

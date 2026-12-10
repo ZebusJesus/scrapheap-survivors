@@ -81,7 +81,7 @@ After all robots have played a register, the junkyard acts, in this order:
 
 **Winning.** Collect all three parts first, or be the last junkbot still ticking.
 
-**Music.** An original 80s-style chiptune, "Scrap Metal Shuffle", starts on your first click. Use the 🔊 button (or press `M`) to mute it and the slider to change the volume. Both are remembered next time.
+**Music and effects.** An original 80s-style chiptune, "Scrap Metal Shuffle", starts on your first click. Short synthesized effects mark cards, movement, board elements, damage, charging, parts, purchases, rebuilds, and wins. Use the 🔊 button (or press `M`) to mute sound and the slider to change the volume. Both are remembered next time. Reduced Motion disables shake and flashes and limits particles, and it follows the operating system preference unless changed in the header.
 
 ## Upgrades
 
