@@ -51,6 +51,11 @@ export const SEAT_COLORS = ["#e8613c", "#4f9be0", "#a46ad8", "#d9c04a"];
 export const BOT_NAMES = ["Sprocket", "Rusty", "Clank", "Fizz", "Bolt", "Widget"];
 export const SEAT_COUNT = 4;
 
+// How long people get, in seconds. When time runs out a bot programs your
+// robot, or you take the damage instead of scrapping an upgrade.
+export const PROGRAM_SECONDS = 60; // solo and online
+export const SCRAP_SECONDS = 20;   // online only
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class GameHost {
@@ -145,8 +150,16 @@ export class GameHost {
       robots: this.publicState(),
       you: this.privateState(seat),
       submitted: this.submitted.has(seat),
-      seconds: this.limits.programSeconds === Infinity ? null : this.limits.programSeconds,
+      seconds: this.secondsLeft(),
     };
+  }
+
+  // How long people have left to program this round (null: no limit).
+  // Someone who rejoins halfway through gets the time that's really left.
+  secondsLeft() {
+    if (this.limits.programSeconds === Infinity) return null;
+    if (!this.programDeadline) return this.limits.programSeconds;
+    return Math.max(0, Math.ceil((this.programDeadline - Date.now()) / 1000));
   }
 
   // --- The game loop -----------------------------------------------------------
@@ -196,6 +209,7 @@ export class GameHost {
     });
 
     this.phase = "programming";
+    this.programDeadline = this.limits.programSeconds === Infinity ? null : Date.now() + this.limits.programSeconds * 1000;
     this.seats.forEach((_, i) => this.send(i, this.roundMessage(i)));
   }
 

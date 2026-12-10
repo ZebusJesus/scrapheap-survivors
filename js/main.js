@@ -18,7 +18,7 @@ import { Robot } from "./robot.js";
 import { cardInfo } from "./deck.js";
 import { DIFFICULTIES } from "./ai.js";
 import { UPGRADES } from "./upgrades.js";
-import { DELAYS } from "./host.js";
+import { DELAYS, PROGRAM_SECONDS } from "./host.js";
 import { startLocalGame } from "./local.js";
 import { OnlineConnection, savedRoom, forgetRoom } from "./online.js";
 import { Renderer } from "./renderer.js";
@@ -275,7 +275,8 @@ function showStartScreen() {
   startScreenEl.hidden = false;
   ui.setEnabled(false);
   shop.setEnabled(false);
-  showProgramStatus("");
+  waitingFor = [];
+  startCountdown(null);
 }
 
 $("start-btn").addEventListener("click", () => {
@@ -468,29 +469,45 @@ function onWaiting(msg) {
   showProgramStatus();
 }
 
-// The countdown for programming (online games have a time limit).
+// The countdown for programming: every game has a time limit. It shows as
+// a sandglass whose sand runs down, with the seconds left beside it.
 let deadline = null;
 let countdownTimer = null;
 function startCountdown(seconds) {
   clearInterval(countdownTimer);
   deadline = seconds ? Date.now() + seconds * 1000 : null;
-  if (deadline) countdownTimer = setInterval(showProgramStatus, 500);
+  if (deadline) countdownTimer = setInterval(showProgramStatus, 250);
   showProgramStatus();
 }
 
-function showProgramStatus(text) {
+function showProgramStatus() {
   const el = $("program-status");
-  if (text !== undefined) {
-    el.textContent = text;
+  el.textContent = waitingFor.length > 0 && game?.online ? `Waiting for ${waitingFor.join(", ")}…` : "";
+  showSandglass(deadline ? Math.max(0, deadline - Date.now()) / 1000 : null);
+}
+
+// secondsLeft: null hides the sandglass.
+const SAND_HEIGHT = 9; // each bulb of the SVG is 9 units tall
+function showSandglass(secondsLeft) {
+  const box = $("sandglass");
+  if (secondsLeft === null) {
+    box.hidden = true;
     return;
   }
-  const parts = [];
-  if (waitingFor.length > 0 && game?.online) parts.push(`Waiting for ${waitingFor.join(", ")}…`);
-  if (deadline) {
-    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    parts.push(`⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`);
-  }
-  el.textContent = parts.join("  ");
+  box.hidden = false;
+  const full = Math.min(1, secondsLeft / PROGRAM_SECONDS); // 1 = all sand on top
+  const top = SAND_HEIGHT * full;
+  const bottom = SAND_HEIGHT * (1 - full);
+  // The top pile sits on the neck and sinks; the bottom pile grows upwards.
+  $("sand-top").setAttribute("y", 12 - top);
+  $("sand-top").setAttribute("height", top);
+  $("sand-bottom").setAttribute("y", 21 - bottom);
+  $("sand-bottom").setAttribute("height", bottom);
+  $("sand-stream").style.opacity = full > 0 ? 1 : 0;
+  const left = Math.ceil(secondsLeft);
+  $("sandglass-time").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  box.classList.toggle("hurry", left <= 10);
+  box.title = `${left} seconds left to program. Then a bot programs your robot for you.`;
 }
 
 // Copy what the referee says about each robot onto our copies, which the
