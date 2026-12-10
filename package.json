@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node serve.js",
-    "test": "node --test"
+    "test": "node --test",
+    "bots": "node scripts/bots.js"
   }
 }
