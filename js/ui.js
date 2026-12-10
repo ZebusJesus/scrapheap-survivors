@@ -56,6 +56,11 @@ export class ProgramUI {
     this.render();
   }
 
+  setPhaseStatus(text) {
+    const el = document.querySelector("#program-status");
+    if (el) el.textContent = text;
+  }
+
   isPlaced(card) {
     return this.robot.registers.includes(card);
   }
@@ -103,11 +108,13 @@ export class ProgramUI {
     this.registersEl.replaceChildren(
       ...robot.registers.map((card, i) => {
         const locked = robot.isLocked(i);
+        const next = i === this.nextOpenRegister();
         const slot = document.createElement("li");
         slot.className = "slot" +
           (i === this.activeRegister ? " active" : "") +
+          (next ? " next" : "") +
           (locked ? " locked" : "");
-        slot.innerHTML = `<span class="slot-number">${i + 1}${locked ? " 🔒" : ""}</span>`;
+        slot.innerHTML = `<span class="slot-number">${i + 1}${locked ? " 🔒" : i === this.activeRegister ? " · ACTIVE" : next ? " · NEXT" : ""}</span>`;
         if (card) {
           const el = makeCard(card);
           el.disabled = !this.enabled || locked;
@@ -136,14 +143,23 @@ export class ProgramUI {
     this.runBtn.disabled = !this.canRun;
     this.clearBtn.disabled = !this.enabled;
   }
+
+  nextOpenRegister() {
+    if (!this.robot || this.activeRegister >= 0) return -1;
+    return this.robot.registers.findIndex((card, i) => !card && !this.robot.isLocked(i));
+  }
 }
 
 // Build the HTML for one card. `key` is the keyboard shortcut to show, if any.
 function makeCard(card, key) {
   const info = cardInfo(card);
+  const description = cardExplanation(card);
   const el = document.createElement("button");
   el.type = "button";
   el.className = "card";
+  el.title = `${description} · Priority ${card.priority}`;
+  el.setAttribute("aria-label", `${info.label}. ${description}. Priority ${card.priority}`);
+  el.dataset.description = description;
   el.innerHTML = `
     <span class="top">
       <span class="key">${key ?? ""}</span>
@@ -153,4 +169,13 @@ function makeCard(card, key) {
     <span class="label">${info.label}</span>
   `;
   return el;
+}
+
+export function cardExplanation(card) {
+  const info = cardInfo(card);
+  if (info.move) return info.move > 0 ? `Move forward ${info.move}` : "Back up 1 square";
+  if (info.turn === "left") return "Turn left 90°";
+  if (info.turn === "right") return "Turn right 90°";
+  if (info.turn === "uturn") return "Turn around";
+  return info.label;
 }
