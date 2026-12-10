@@ -26,46 +26,55 @@ import { runBoardElements } from "./elements.js";
 //   { type: "charge", robot }          a robot charged up on a charging pad
 //   { type: "win", robot }             someone collected the final part
 export function* runProgram(game) {
-  const { board, robots } = game;
-
   for (let r = 0; r < REGISTER_COUNT; r++) {
-    yield { type: "register", register: r };
+    const won = yield* runRegister(game, r);
+    if (won) return;
+  }
+}
 
-    // Scrap Armour gets a fresh "block" every register.
-    for (const robot of robots) robot.armourUsed = false;
+// Runs ONE register: cards, then the junkyard, then chargers and parts.
+// Returns true if someone collected the final part (the game is over).
+// The bots (ai.js) also call this directly, to try programs out one register
+// at a time.
+export function* runRegister(game, r) {
+  const { board, robots } = game;
+  yield { type: "register", register: r };
 
-    // Highest priority card goes first.
-    const order = robots
-      .filter((robot) => !robot.destroyed && robot.registers[r])
-      .sort((a, b) => priorityOf(b, r) - priorityOf(a, r));
+  // Scrap Armour gets a fresh "block" every register.
+  for (const robot of robots) robot.armourUsed = false;
 
-    for (const robot of order) {
-      // A robot destroyed earlier in this register doesn't get to act.
-      if (robot.destroyed) continue;
-      const card = robot.registers[r];
-      yield { type: "card", robot, card };
-      yield* playCard(robot, board, robots, card);
+  // Highest priority card goes first.
+  const order = robots
+    .filter((robot) => !robot.destroyed && robot.registers[r])
+    .sort((a, b) => priorityOf(b, r) - priorityOf(a, r));
+
+  for (const robot of order) {
+    // A robot destroyed earlier in this register doesn't get to act.
+    if (robot.destroyed) continue;
+    const card = robot.registers[r];
+    yield { type: "card", robot, card };
+    yield* playCard(robot, board, robots, card);
+  }
+
+  // Then the junkyard acts: belts, gears, lasers.
+  yield* runBoardElements(game);
+
+  // Finally, robots charge up and pick up parts.
+  for (const robot of robots) {
+    if (robot.destroyed) continue;
+    if (board.isCharger(robot.x, robot.y)) {
+      robot.power += POWER_PER_CHARGE;
+      yield { type: "charge", robot };
+      yield { type: "message", text: `${robot.name} charges up: +${POWER_PER_CHARGE} ⚡ (${robot.power} total).` };
     }
-
-    // Then the junkyard acts: belts, gears, lasers.
-    yield* runBoardElements(game);
-
-    // Finally, robots charge up and pick up parts.
-    for (const robot of robots) {
-      if (robot.destroyed) continue;
-      if (board.isCharger(robot.x, robot.y)) {
-        robot.power += POWER_PER_CHARGE;
-        yield { type: "charge", robot };
-        yield { type: "message", text: `${robot.name} charges up: +${POWER_PER_CHARGE} ⚡ (${robot.power} total).` };
-      }
-      const message = checkCheckpoint(robot, board);
-      if (message) yield { type: "message", text: message };
-      if (robot.nextCheckpoint > board.checkpointCount) {
-        yield { type: "win", robot };
-        return;
-      }
+    const message = checkCheckpoint(robot, board);
+    if (message) yield { type: "message", text: message };
+    if (robot.nextCheckpoint > board.checkpointCount) {
+      yield { type: "win", robot };
+      return true;
     }
   }
+  return false;
 }
 
 // A card's priority for this robot. An Overclock Chip adds 100.

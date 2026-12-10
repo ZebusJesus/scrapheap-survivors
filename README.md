@@ -51,9 +51,9 @@ Then pick how clever the other junkbots are:
 
 | Difficulty | How the bots think |
 |---|---|
-| Easy | Try 8 random programs, keep the best, and don't mind getting hurt. They rarely shop. |
-| Normal | Try 40 programs and avoid the worst dangers. They buy a random upgrade they can afford. |
-| Hard | Try 300 programs, dodge lasers and pits, value charging pads, and buy upgrades wisely (even saving up). |
+| Easy | Know where they're going but often fumble their cards, and don't mind getting hurt. They rarely shop. |
+| Normal | Plan a good route to each part, make the odd slip, and avoid the worst dangers. They buy a random upgrade they can afford. |
+| Hard | Plan the best route they can, dodge lasers and pits, shove whoever is ahead, and buy upgrades wisely (even saving up). |
 
 **Each round:**
 
@@ -117,10 +117,11 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 | `js/board.js` | `Board` class: what's on each square, and whether junk blocks a move |
 | `js/robot.js` | `Robot` class plus movement, pushing, damage, upgrades checks, respawning |
 | `js/deck.js` | Builds the 84-card deck, shuffles it, deals hands, reshuffles discards |
-| `js/engine.js` | Runs everyone's program, register by register, as a **generator** |
+| `js/engine.js` | Runs everyone's program, register by register (`runRegister`), as a **generator** |
 | `js/elements.js` | The junkyard after each register: belts, gears, lasers |
 | `js/upgrades.js` | The upgrade catalogue and the shop (offers, buying) |
-| `js/ai.js` | Bot brains: difficulty levels, trying programs, path distances, shopping |
+| `js/ai.js` | Bot brains: difficulty levels, planning programs, route maps, shopping |
+| `scripts/bots.js` | `npm run bots`: bots play each other with no screen, to measure how well they do |
 | `js/ui.js` | The hand and register slots: clicking and keyboard shortcuts |
 | `js/shop-ui.js` | The Junk Shop panel |
 | `js/music.js` | A tiny "sound chip" and sequencer that plays the music live with the Web Audio API |
@@ -139,9 +140,10 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 - **The engine is a generator (`function*`).** It works out the rules from top to bottom and `yield`s an event each time something visible happens. `main.js` loops over those events, pausing after each one, so the rules never have to know about timing or animation. (`host.js` does the looping; `main.js` only animates.)
 - **Random maps: generate, then test.** `mapgen.js` throws down parts, sludge, belts, gears, pads, junk and lasers at random, then runs a breadth-first search from every start. If any part can't be reached, it throws the yard away and tries again. That's far simpler than a generator that's never wrong. The same seed always builds the same yard, so "Random junkyard #4321" can be rebuilt exactly.
 - **Parts are named by counting.** A level only has digits on its map. `Board` counts them and asks `partsFor(count)` for names, so a yard with 5 parts automatically gets five, ending with the Brain Chip.
-- **Bots think by simulating.** `ai.js` copies the bot (`robot.clone()`), runs the *same* `runProgram` engine on the copy with a random program, and scores where the copy ends up. It repeats 8, 40 or 300 times and keeps the best program. Because the rules and the drawing are separate, the engine runs instantly with no animation. A whole round of Hard thinking takes about 10 ms.
-- **Breadth-first search for distances.** To score "how close am I to the next part?", `ai.js` spreads outwards from each part one step at a time, going round junk and (unless hovering) sludge. It's worked out once per part and cached in a `Map`.
-- **A generator can ask a question.** `yield` doesn't only send events out: `const answer = yield { type: "choose" }` pauses the engine until the caller runs `program.next(answer)`. That's how a laser hit asks "scrap an upgrade?" in `fireLasers`. `host.js` steps through the program with `next()` by hand (not `for...of`) so it can pass answers back, and `await`s the player's answer while the game waits. Bots imagining programs use `for...of`, which never answers, so in their heads they always take the damage.
+- **Bots think by simulating.** `ai.js` copies the robots (`robot.clone()`) and runs the *same* engine on the copies, one register at a time (`runRegister`). For register 1 it tries each *different* kind of card in its hand, then from each result each kind left for register 2, and so on: a **tree search** over every sensibly different program. Because the rules and the drawing are separate, the engine runs instantly with no animation. A bot's whole round of thinking takes a few hundredths of a second.
+- **Route maps: breadth-first search over squares *and* facings.** To score "how many cards do I still need?", `ai.js` plays every kind of card from every square, facing every way, with the real engine, so it knows about junk, sludge, belts and gears. Then it searches backwards from the part: squares one card away, then two, and so on. Facing matters: a robot pointing the wrong way needs a turn card first. Each map is worked out once per part and cached.
+- **Measure, don't guess.** `npm run bots` plays bot-only games with no screen and no pauses, and prints wins, parts and wrecks per seat, e.g. `npm run bots -- 40 hard easy` or `npm run bots -- 20 normal --solo`. Run it before and after changing `ai.js`.
+- **A generator can ask a question.** `yield` doesn't only send events out: `const answer = yield { type: "choose" }` pauses the engine until the caller runs `program.next(answer)`. That's how a laser hit asks "scrap an upgrade?" in `fireLasers`. `host.js` steps through the program with `next()` by hand (not `for...of`) so it can pass answers back, and `await`s the player's answer while the game waits. Bots imagining programs never pass an answer back, so in their heads they always take the damage.
 - **Upgrades are flags, effects live with the rules.** Owning an upgrade just puts its id in `robot.upgrades` (a `Set`). Each rule checks for it where it matters, e.g. `robot.has("hover")` in `fallsIntoPit`. The catalogue in `upgrades.js` lists where each effect lives.
 - **All damage goes through one function.** `damageRobot` in `robot.js` handles Scrap Armour and falling apart, whether the damage came from a laser or a Ram Plate. One place to change, one place to get right.
 - **Seeded randomness for art.** The dirt specks and junk scraps use a *seeded* random generator, so they come out the same every frame instead of flickering. The static floor is painted once onto a hidden canvas and copied each frame (`drawImage`), which is much faster than redrawing it.
