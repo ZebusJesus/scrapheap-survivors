@@ -103,6 +103,8 @@ export class Renderer {
     }
     this.drawBeams();
     this.drawParticles(dt);
+    // Last, so walls, lasers and robots never hide the order players need.
+    this.drawPartNumbers();
   }
 
   // --- The floor (painted once) ---
@@ -463,15 +465,33 @@ export class Renderer {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(board.partIcon(number) || "?", px + c, py + c + 1);
+    // The number badge is drawn later, on top of everything: see drawPartNumbers.
+  }
 
-    // Number badge in the corner.
-    ctx.fillStyle = COLORS.part;
-    ctx.beginPath();
-    ctx.arc(px + TILE_SIZE - 10, py + 10, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#1a1410";
+  // A numbered badge in the corner of every part, showing the order to
+  // collect them in. Drawn after everything else on the board, so a wall,
+  // laser or robot can never cover it.
+  drawPartNumbers() {
+    const { ctx, board } = this;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     ctx.font = "bold 11px system-ui, sans-serif";
-    ctx.fillText(String(number), px + TILE_SIZE - 10, py + 10.5);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#1a1410";
+    for (let number = 1; number < board.checkpoints.length; number++) {
+      const { x, y } = board.checkpoints[number];
+      const bx = x * TILE_SIZE + TILE_SIZE - 10;
+      const by = y * TILE_SIZE + 10;
+      ctx.fillStyle = COLORS.part;
+      ctx.beginPath();
+      ctx.arc(bx, by, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke(); // dark rim so it stands out against rusty walls
+      ctx.fillStyle = "#1a1410";
+      ctx.fillText(String(number), bx, by + 0.5);
+    }
+    ctx.restore();
   }
 
   // A charging pad: a teal plate with a pulsing lightning bolt.
