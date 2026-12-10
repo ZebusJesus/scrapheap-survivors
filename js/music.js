@@ -19,6 +19,11 @@ import { SONG } from "./song.js";
 const LOOK_AHEAD = 0.15; // seconds of music to book in advance
 const TIMER_MS = 25;     // how often the scheduler wakes up
 
+export const SOUND_EFFECTS = Object.freeze([
+  "card", "move", "push", "belt", "gear", "laser", "damage",
+  "charge", "collect", "purchase", "destroy", "respawn", "win",
+]);
+
 export class ChipTune {
   constructor() {
     this.ctx = null;      // the AudioContext, made on the first click
@@ -47,6 +52,68 @@ export class ChipTune {
   setMuted(muted) {
     this.muted = muted;
     this.applyVolume();
+  }
+
+  // Short, autoplay-safe interface sounds. Calling this when the browser
+  // has not created an AudioContext (before any interaction) is deliberately
+  // silent; the first pointer/key handler starts the context.
+  effect(name) {
+    if (!this.ctx || this.ctx.state !== "running" || this.muted || this.volume <= 0) return;
+    const time = this.ctx.currentTime;
+    const pulse = this.pulse25;
+
+    switch (name) {
+      case "card":
+        this.tone(pulse, 320, time, 0.045, 0.09);
+        this.tone(pulse, 480, time + 0.055, 0.055, 0.07);
+        break;
+      case "move":
+        this.tone("triangle", 110, time, 0.075, 0.08);
+        break;
+      case "push":
+        this.noiseHit(time, 0.09, 0.12, "bandpass", 480);
+        break;
+      case "belt":
+        this.noiseHit(time, 0.12, 0.10, "bandpass", 850);
+        this.noiseHit(time + 0.09, 0.08, 0.08, "bandpass", 650);
+        break;
+      case "gear":
+        this.tone("square", 72, time, 0.10, 0.10);
+        this.tone("square", 54, time + 0.09, 0.12, 0.08);
+        break;
+      case "laser":
+        this.tone("sawtooth", 620, time, 0.12, 0.09);
+        this.tone("sawtooth", 260, time + 0.08, 0.16, 0.07);
+        break;
+      case "damage":
+        this.noiseHit(time, 0.13, 0.16, "lowpass", 900);
+        this.tone("square", 95, time, 0.16, 0.11);
+        break;
+      case "charge":
+        [220, 330, 440].forEach((freq, i) =>
+          this.tone(pulse, freq, time + i * 0.055, 0.09, 0.055));
+        break;
+      case "collect":
+        [392, 523, 659].forEach((freq, i) =>
+          this.tone(pulse, freq, time + i * 0.07, 0.12, 0.07));
+        break;
+      case "purchase":
+        this.tone(pulse, 880, time, 0.06, 0.07);
+        this.tone(pulse, 1320, time + 0.08, 0.12, 0.06);
+        break;
+      case "destroy":
+        this.noiseHit(time, 0.20, 0.18, "lowpass", 700);
+        this.tone("sawtooth", 150, time, 0.22, 0.10);
+        break;
+      case "respawn":
+        [110, 165, 220].forEach((freq, i) =>
+          this.tone("triangle", freq, time + i * 0.08, 0.13, 0.055));
+        break;
+      case "win":
+        [392, 523, 659, 784].forEach((freq, i) =>
+          this.tone(pulse, freq, time + i * 0.11, 0.18, 0.075));
+        break;
+    }
   }
 
   // --- Behind the scenes ---------------------------------------------------

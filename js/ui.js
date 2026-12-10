@@ -4,6 +4,21 @@
 
 import { cardInfo } from "./deck.js";
 
+export function feedbackKind(message) {
+  const text = String(message).toLowerCase();
+  if (/grabs the|collected|part \d/.test(text)) return "part";
+  if (/charges? up|charging/.test(text)) return "charge";
+  if (/falls apart|wrecked|damage|destroyed|out of lives/.test(text)) return "damage";
+  if (/lasers? firing|laser|shot/.test(text)) return "damage";
+  if (/wins|every part|last bot ticking/.test(text)) return "win";
+  if (/belt/.test(text)) return "belt";
+  if (/gear/.test(text)) return "gear";
+  if (/push/.test(text)) return "push";
+  if (/bolts on|bought|purchase/.test(text)) return "purchase";
+  if (/rebuilt|back at the start|at its last part/.test(text)) return "respawn";
+  return "";
+}
+
 export class ProgramUI {
   constructor({ handEl, registersEl, runBtn, clearBtn, onRun }) {
     this.handEl = handEl;
