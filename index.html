@@ -123,7 +123,22 @@
       <section class="program box">
         <div class="box-header">
           <h2>Program</h2>
-          <!-- Online: who we're waiting for, and how long is left. -->
+          <!-- How long is left to program (a sandglass), and online, who we're waiting for. -->
+          <span id="sandglass" class="sandglass" hidden>
+            <svg viewBox="0 0 16 24" width="20" height="30" aria-hidden="true">
+              <defs>
+                <clipPath id="bulb-top"><polygon points="2.5,3 13.5,3 8,12" /></clipPath>
+                <clipPath id="bulb-bottom"><polygon points="8,12 13.5,21 2.5,21" /></clipPath>
+              </defs>
+              <rect id="sand-top" class="sand" x="0" y="3" width="16" height="9" clip-path="url(#bulb-top)" />
+              <rect id="sand-bottom" class="sand" x="0" y="21" width="16" height="0" clip-path="url(#bulb-bottom)" />
+              <line id="sand-stream" class="sand-stream" x1="8" y1="12" x2="8" y2="21" />
+              <path class="glass" d="M2.5 3 L13.5 3 L8 12 L13.5 21 L2.5 21 L8 12 Z" />
+              <rect class="frame" x="1" y="1" width="14" height="2" rx="1" />
+              <rect class="frame" x="1" y="21" width="14" height="2" rx="1" />
+            </svg>
+            <span id="sandglass-time" class="sandglass-time"></span>
+          </span>
           <span id="program-status" class="program-status"></span>
           <div class="buttons">
             <button id="clear-btn" type="button" disabled>Clear</button>

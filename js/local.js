@@ -6,7 +6,7 @@
 // text and back, as if it had crossed the internet. So if solo works, the
 // online messages work too.
 
-import { GameHost, BOT_NAMES, SEAT_COUNT } from "./host.js";
+import { GameHost, BOT_NAMES, SEAT_COUNT, PROGRAM_SECONDS } from "./host.js";
 
 // Returns a "connection": send(message) talks to the host, and the host's
 // messages arrive at connection.onMessage(message).
@@ -31,7 +31,9 @@ export function startLocalGame({ level, difficulty, name }) {
     queueMicrotask(() => connection.onMessage?.(copy));
   }
 
-  const host = new GameHost({ level, difficulty, seats });
+  // Solo has the same programming time limit as online games. (No limit on
+  // the scrap question: there's nobody else to keep waiting.)
+  const host = new GameHost({ level, difficulty, seats, limits: { programSeconds: PROGRAM_SECONDS } });
   // Start once the page has had a chance to set connection.onMessage.
   queueMicrotask(() => host.run());
   return connection;

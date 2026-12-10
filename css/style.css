@@ -227,8 +227,28 @@ canvas {
 .lobby-players .tag { margin-left: auto; font-size: 0.75rem; color: var(--muted); }
 #leave-btn { margin-bottom: 8px; }
 
-/* "Waiting for Rusty… ⏱ 1:30" next to the Program heading. */
+/* "Waiting for Rusty…" next to the Program heading. */
 .program-status { font-size: 0.78rem; color: var(--muted); margin: 0 auto 0 10px; }
+
+/* The programming sandglass: sand runs from the top bulb to the bottom one. */
+.sandglass { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; }
+.sandglass[hidden] { display: none; }
+.sandglass svg { display: block; overflow: visible; }
+.sandglass .sand { fill: var(--accent); }
+.sandglass .sand-stream { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 1.5 1.5; animation: sand-fall 0.4s linear infinite; }
+.sandglass .glass { fill: rgba(236, 227, 214, 0.06); stroke: var(--muted); stroke-width: 1; stroke-linejoin: round; }
+.sandglass .frame { fill: #8a6a45; }
+.sandglass-time { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 2.6em; }
+/* The last 10 seconds: the sand turns red and the glass gives a little shake. */
+.sandglass.hurry .sand { fill: var(--danger); }
+.sandglass.hurry .sand-stream { stroke: var(--danger); }
+.sandglass.hurry .sandglass-time { color: var(--danger); font-weight: bold; }
+.sandglass.hurry svg { animation: sand-shake 1s ease-in-out infinite; }
+@keyframes sand-fall { to { stroke-dashoffset: -3; } }
+@keyframes sand-shake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sandglass .sand-stream, .sandglass.hurry svg { animation: none; }
+}
 
 /* Small / Medium / Large: three buttons in a row, one picked. */
 .size-options {

@@ -25,12 +25,12 @@ import crypto from "node:crypto";
 import { LEVELS, MAP_SIZES } from "../js/levels.js";
 import { generateLevel, randomSeed } from "../js/mapgen.js";
 import { DIFFICULTIES } from "../js/ai.js";
-import { GameHost, BOT_NAMES, SEAT_COLORS, SEAT_COUNT } from "../js/host.js";
+import { GameHost, BOT_NAMES, SEAT_COLORS, SEAT_COUNT, PROGRAM_SECONDS, SCRAP_SECONDS } from "../js/host.js";
 
 const rooms = new Map(); // code -> room
 const MAX_ROOMS = 200;
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O: too like 1 and 0
-const LIMITS = { programSeconds: 120, scrapSeconds: 20 };
+const LIMITS = { programSeconds: PROGRAM_SECONDS, scrapSeconds: SCRAP_SECONDS };
 const LOBBY_GRACE_MS = 30_000;       // keep a lobby seat this long after a drop
 const EMPTY_ROOM_MS = 5 * 60_000;    // close a room nobody is connected to
 
