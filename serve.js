@@ -28,7 +28,15 @@ const TYPES = {
 };
 
 const server = http.createServer((req, res) => {
-  const urlPath = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  // decodeURIComponent throws on bad percent-encoding (e.g. "/%E0%A4%A").
+  // Answer 400 instead of letting the error crash the whole server.
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  } catch {
+    res.writeHead(400).end("Bad request");
+    return;
+  }
   const filePath = path.join(ROOT, urlPath === "/" ? "index.html" : urlPath);
 
   // Don't let a request escape the project folder (e.g. "/../secret"), and
