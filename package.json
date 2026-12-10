@@ -5,6 +5,7 @@
   "description": "A browser game about little junkyard robots programming their way to the parts they need to survive.",
   "type": "module",
   "scripts": {
-    "start": "node serve.js"
+    "start": "node serve.js",
+    "test": "node --test"
   }
 }
