@@ -17,7 +17,7 @@ import { rollOffers } from "../js/upgrades.js";
 import { POWER_PER_ROUND } from "../js/constants.js";
 import { LEVELS } from "../js/levels.js";
 import { generateLevel } from "../js/mapgen.js";
-import { DIFFICULTIES, chooseProgram, chooseUpgrades, chooseScrap } from "../js/ai.js";
+import { DIFFICULTIES, chooseProgram, chooseUpgrades, chooseScrap, chooseShutdown } from "../js/ai.js";
 
 export const MAX_ROUNDS = 60;
 
@@ -53,7 +53,13 @@ export function playGame(level, seats, startShift = 0) {
       robot.hand = game.deck.draw(robot.handSize);
     }
     for (const robot of robots) {
-      if (!robot.out) chooseProgram(robot, game, robot.difficulty);
+      if (robot.out) continue;
+      if (chooseShutdown(robot, game, robot.difficulty)) {
+        robot.shutDownForRound();
+        robot.shutdowns = (robot.shutdowns ?? 0) + 1;
+      } else {
+        chooseProgram(robot, game, robot.difficulty);
+      }
     }
 
     const program = runProgram(game);
@@ -79,7 +85,7 @@ export function playGame(level, seats, startShift = 0) {
   return {
     rounds: game.round,
     winner: game.winner ? game.winner.seat : null,
-    seats: robots.map((r) => ({ parts: r.nextCheckpoint - 1, deaths: r.deaths, out: r.out })),
+    seats: robots.map((r) => ({ parts: r.nextCheckpoint - 1, deaths: r.deaths, out: r.out, shutdowns: r.shutdowns ?? 0 })),
   };
 }
 
@@ -94,7 +100,7 @@ function main(args) {
   if (chosen.length === 0) chosen.push("normal");
   const seats = solo ? [chosen[0]] : Array.from({ length: 4 }, (_, i) => chosen[i % chosen.length]);
 
-  const totals = seats.map(() => ({ wins: 0, parts: 0, deaths: 0, out: 0 }));
+  const totals = seats.map(() => ({ wins: 0, parts: 0, deaths: 0, out: 0, shutdowns: 0 }));
   let rounds = 0;
   let unfinished = 0;
   const started = Date.now();
@@ -106,6 +112,7 @@ function main(args) {
     result.seats.forEach((s, i) => {
       totals[i].parts += s.parts;
       totals[i].deaths += s.deaths;
+      totals[i].shutdowns += s.shutdowns;
       if (s.out) totals[i].out++;
     });
   }
@@ -116,7 +123,7 @@ function main(args) {
     const t = totals[i];
     console.log(
       `Seat ${i + 1} (${difficulty.padEnd(6)})  wins ${String(t.wins).padStart(3)}` +
-      `   parts/game ${(t.parts / games).toFixed(2)}   wrecked/game ${(t.deaths / games).toFixed(2)}   out of lives ${t.out}`,
+      `   parts/game ${(t.parts / games).toFixed(2)}   wrecked/game ${(t.deaths / games).toFixed(2)}   out of lives ${t.out}   shutdowns/game ${(t.shutdowns / games).toFixed(2)}`,
     );
   });
 }

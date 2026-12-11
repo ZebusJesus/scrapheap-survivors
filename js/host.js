@@ -28,6 +28,7 @@
 //
 // Messages players send:
 //   program    { registers: [card id, ...] }
+//   shutdown   skip this round's program and repair instead
 //   buy        { upgrade }
 //   scrap      { upgrade } or { upgrade: null } to take the damage
 
@@ -35,7 +36,7 @@ import { Board } from "./board.js";
 import { Robot } from "./robot.js";
 import { Deck } from "./deck.js";
 import { runProgram, endOfRound } from "./engine.js";
-import { chooseProgram, chooseUpgrades, chooseScrap } from "./ai.js";
+import { chooseProgram, chooseUpgrades, chooseScrap, chooseShutdown } from "./ai.js";
 import { UPGRADES, rollOffers, buyUpgrade } from "./upgrades.js";
 import { POWER_PER_ROUND, REGISTER_COUNT } from "./constants.js";
 
@@ -121,7 +122,7 @@ export class GameHost {
       x: r.x, y: r.y, dir: r.dir,
       damage: r.damage, lives: r.lives, out: r.out, destroyed: r.destroyed,
       power: r.power, nextCheckpoint: r.nextCheckpoint, armourUsed: r.armourUsed,
-      upgrades: [...r.upgrades],
+      shutDown: r.shutDown, upgrades: [...r.upgrades],
     }));
   }
 
@@ -215,9 +216,22 @@ export class GameHost {
 
   // A bot fills in the open registers (for bots, and for people who have
   // gone quiet or lost their connection).
+  // A badly damaged bot may shut down for the round instead.
   programForThem(seat) {
-    chooseProgram(this.robots[seat], this.game, this.difficulty);
+    const robot = this.robots[seat];
+    if (chooseShutdown(robot, this.game, this.difficulty)) return this.shutDown(seat);
+    chooseProgram(robot, this.game, this.difficulty);
     this.submitted.add(seat);
+  }
+
+  // Shut a robot down for this round: it plays no cards (locked registers
+  // keep theirs for next round) and repairs at the end of the round.
+  shutDown(seat) {
+    const robot = this.robots[seat];
+    robot.shutDownForRound();
+    this.submitted.add(seat);
+    this.log(`💤 ${robot.name} shuts down for this round to make repairs.`);
+    this.broadcast({ type: "state", robots: this.publicState() });
   }
 
   // Wait until every person has sent a program (or run out of time).
@@ -343,6 +357,7 @@ export class GameHost {
     if (!robot || !message || typeof message !== "object") return;
 
     if (message.type === "program") this.receiveProgram(seat, message.registers);
+    if (message.type === "shutdown") this.receiveShutdown(seat);
     if (message.type === "buy") this.receiveBuy(seat, message.upgrade);
     if (message.type === "scrap" && this.pendingScrap?.seat === seat) {
       const id = message.upgrade;
@@ -371,6 +386,13 @@ export class GameHost {
     }
     robot.registers = registers;
     this.submitted.add(seat);
+    this.send(seat, { type: "private", you: this.privateState(seat) });
+    this.checkPrograms();
+  }
+
+  receiveShutdown(seat) {
+    if (this.phase !== "programming" || this.submitted.has(seat) || this.robots[seat].out) return;
+    this.shutDown(seat);
     this.send(seat, { type: "private", you: this.privateState(seat) });
     this.checkPrograms();
   }

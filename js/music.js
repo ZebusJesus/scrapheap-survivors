@@ -21,7 +21,7 @@ const TIMER_MS = 25;     // how often the scheduler wakes up
 
 export const SOUND_EFFECTS = Object.freeze([
   "card", "move", "push", "belt", "gear", "laser", "damage",
-  "charge", "collect", "purchase", "destroy", "respawn", "win",
+  "charge", "collect", "purchase", "destroy", "respawn", "repair", "win",
 ]);
 
 export class ChipTune {
@@ -108,6 +108,10 @@ export class ChipTune {
       case "respawn":
         [110, 165, 220].forEach((freq, i) =>
           this.tone("triangle", freq, time + i * 0.08, 0.13, 0.055));
+        break;
+      case "repair":
+        [330, 440, 554].forEach((freq, i) =>
+          this.tone("triangle", freq, time + i * 0.06, 0.1, 0.05));
         break;
       case "win":
         [392, 523, 659, 784].forEach((freq, i) =>

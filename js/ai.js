@@ -24,7 +24,9 @@
 // can't know what cards they'll play), but they can still be pushed and they
 // still fire their lasers.
 
-import { DX, DY, MAX_DAMAGE, LOCK_DAMAGE, REGISTER_COUNT, CARD_TYPES } from "./constants.js";
+import {
+  DX, DY, MAX_DAMAGE, LOCK_DAMAGE, REGISTER_COUNT, CARD_TYPES, STATION_REPAIR, SHUTDOWN_REPAIR,
+} from "./constants.js";
 import { runRegister } from "./engine.js";
 import { Robot } from "./robot.js";
 import { UPGRADES, buyUpgrade } from "./upgrades.js";
@@ -35,19 +37,20 @@ export const DIFFICULTIES = {
     short: "Scatterbrained",
     description: "Bots know where they're going but often fumble their cards, and they don't mind getting hurt.",
     // slack: how far (in cards) from the best program a bot will settle for.
-    slack: 2.5, carefulness: 0.3, aggression: 0, shopping: "rarely", scrapping: "never",
+    // shutdownAt: how much damage before the bot shuts down to repair.
+    slack: 2.5, carefulness: 0.3, aggression: 0, shopping: "rarely", scrapping: "never", shutdownAt: Infinity,
   },
   normal: {
     label: "Normal",
     short: "Careful",
     description: "Bots plan a good route to each part, make the odd slip, and avoid the worst dangers.",
-    slack: 0.8, carefulness: 0.7, aggression: 0.2, shopping: "randomly", scrapping: "to survive",
+    slack: 0.8, carefulness: 0.7, aggression: 0.2, shopping: "randomly", scrapping: "to survive", shutdownAt: LOCK_DAMAGE + 1,
   },
   hard: {
     label: "Hard",
     short: "Cunning",
     description: "Bots plan the best route they can, dodge lasers and pits, shove rivals and buy upgrades wisely.",
-    slack: 0, carefulness: 1, aggression: 0.5, shopping: "wisely", scrapping: "wisely",
+    slack: 0, carefulness: 1, aggression: 0.5, shopping: "wisely", scrapping: "wisely", shutdownAt: LOCK_DAMAGE,
   },
 };
 
@@ -57,19 +60,26 @@ const CARD = 100;
 
 // --- Choosing a program --------------------------------------------------
 
-export function chooseProgram(robot, game, difficulty) {
-  const settings = DIFFICULTIES[difficulty];
-  const { board } = game;
-
-  // The starting position: this robot plus copies of everyone else
-  // standing still.
-  const others = game.robots
+// Copies of everyone else, standing still (the bot can't know their cards).
+function stillOthers(robot, game) {
+  return game.robots
     .filter((r) => r !== robot && !r.out)
     .map((r) => {
       const copy = r.clone();
       copy.registers = copy.registers.map(() => null);
       return copy;
     });
+}
+
+// Returns what the bot expects its chosen program to do: { collects }, true
+// if it should pick up a part (or win) this round.
+export function chooseProgram(robot, game, difficulty) {
+  const settings = DIFFICULTIES[difficulty];
+  const { board } = game;
+
+  // The starting position: this robot plus copies of everyone else
+  // standing still.
+  const others = stillOthers(robot, game);
   const me = robot.clone();
   me.registers = [...robot.registers];
 
@@ -86,7 +96,8 @@ export function chooseProgram(robot, game, difficulty) {
       for (let i = r; i < REGISTER_COUNT; i++) {
         if (filled[i] === null) filled[i] = spare.shift() ?? null;
       }
-      results.push({ program: filled, score: scoreResult(state, robot, game, settings) });
+      const collects = state.won || state.me.nextCheckpoint > robot.nextCheckpoint;
+      results.push({ program: filled, score: scoreResult(state, robot, game, settings), collects });
       return;
     }
 
@@ -117,13 +128,52 @@ export function chooseProgram(robot, game, difficulty) {
   };
 
   explore(start, 0, [...robot.hand], [...robot.registers]);
-  if (results.length === 0) return;
+  if (results.length === 0) return { collects: false };
 
   // Pick the best program, or (for sloppier bots) any program close to it.
   const best = Math.max(...results.map((r) => r.score));
   const goodEnough = results.filter((r) => r.score >= best - settings.slack * CARD);
   const pick = goodEnough[Math.floor(Math.random() * goodEnough.length)];
   robot.registers = pick.program;
+  return { collects: pick.collects };
+}
+
+// --- Shutting down to repair -------------------------------------------------
+//
+// Should this bot shut down for the round (play no cards, repair 2 damage)?
+//   Easy bots never think of it.
+//   Normal bots do once two registers are locked; Hard bots once one is.
+// Either way, only if sitting still this round is safe (no belt carrying it
+// into sludge, no laser undoing the repairs) and, for Hard bots, if their
+// best program wouldn't grab a part this round anyway.
+export function chooseShutdown(robot, game, difficulty) {
+  const settings = DIFFICULTIES[difficulty];
+  if (robot.damage < settings.shutdownAt) return false;
+
+  // Imagine sitting the round out.
+  const state = { me: robot.clone(), others: stillOthers(robot, game), risk: 0 };
+  state.me.shutDown = true;
+  state.me.registers = state.me.registers.map(() => null);
+  for (let r = 0; r < REGISTER_COUNT; r++) playRegister(game.board, state, r);
+  if (state.me.destroyed) return false;
+  const after = Math.max(0, state.me.damage - SHUTDOWN_REPAIR - stationRepair(game.board, state.me));
+  if (after >= robot.damage) return false; // it would get shot as much as it repairs
+
+  if (difficulty === "hard") {
+    const plan = robot.clone();
+    plan.registers = [...robot.registers];
+    if (chooseProgram(plan, game, difficulty).collects) return false;
+  }
+  return true;
+}
+
+// How much a repair station (or a part's square) will fix at the end of the
+// round for a robot standing at its position.
+function stationRepair(board, robot) {
+  let fixed = 0;
+  if (board.isRepairStation(robot.x, robot.y)) fixed += STATION_REPAIR;
+  if (board.checkpointAt(robot.x, robot.y)) fixed += 1;
+  return fixed;
 }
 
 function cloneState(state) {
@@ -177,7 +227,8 @@ function scoreResult(state, robot, game, settings) {
     score -= damageCost(2) * settings.carefulness;
   } else {
     score -= cardsToFinish(board, me, me) * CARD;
-    score -= damageCost(me.damage) * settings.carefulness;
+    // Ending on a repair station (or a part's square) fixes some damage.
+    score -= damageCost(Math.max(0, me.damage - stationRepair(board, me))) * settings.carefulness;
   }
   score += (me.power - robot.power) * 0.15 * CARD;
   score -= state.risk * CARD * settings.carefulness;

@@ -7,6 +7,7 @@
   --muted: #a8998a;
   --accent: #f0a23a;   /* rusty orange */
   --power: #5ff2ff;    /* charging-pad cyan */
+  --repair: #7ee08a;   /* repair-station green */
   --danger: #e04848;
 }
 
@@ -62,6 +63,7 @@ header {
 .round-hud strong { font-size: 0.92rem; line-height: 1.2; }
 .round-hud.feedback-part { border-color: var(--accent); box-shadow: inset 0 0 12px rgba(240, 162, 58, 0.22); }
 .round-hud.feedback-damage { border-color: var(--danger); box-shadow: inset 0 0 12px rgba(224, 72, 72, 0.22); }
+.round-hud.feedback-repair { border-color: var(--repair); box-shadow: inset 0 0 12px rgba(126, 224, 138, 0.2); }
 .round-hud.feedback-charge { border-color: var(--power); box-shadow: inset 0 0 12px rgba(95, 242, 255, 0.18); }
 .round-hud.feedback-win { border-color: var(--accent); box-shadow: inset 0 0 16px rgba(240, 162, 58, 0.38); }
 .round-hud.feedback-belt { border-color: #9aa3ad; box-shadow: inset 0 0 10px rgba(154, 163, 173, 0.16); }
@@ -527,6 +529,7 @@ body[data-reduced-motion="true"] *::after {
 #log li[data-feedback="part"] { color: var(--accent); }
 #log li[data-feedback="damage"] { color: #ff9a90; }
 #log li[data-feedback="charge"] { color: var(--power); }
+#log li[data-feedback="repair"] { color: var(--repair); }
 #log li[data-feedback="win"] { color: var(--accent); font-weight: 700; }
 
 /* ---------- Program area: registers + hand ---------- */

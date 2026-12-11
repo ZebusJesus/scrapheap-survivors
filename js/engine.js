@@ -9,7 +9,7 @@
 // This keeps the rules here easy to read, top to bottom, with no timers or
 // animation code mixed in.
 
-import { REGISTER_COUNT, POWER_PER_CHARGE, uTurn } from "./constants.js";
+import { REGISTER_COUNT, POWER_PER_CHARGE, STATION_REPAIR, SHUTDOWN_REPAIR, uTurn } from "./constants.js";
 import { cardInfo } from "./deck.js";
 import { moveOneSquare, rotateRobot, checkCheckpoint, respawnRobot } from "./robot.js";
 import { runBoardElements } from "./elements.js";
@@ -43,9 +43,10 @@ export function* runRegister(game, r) {
   // Scrap Armour gets a fresh "block" every register.
   for (const robot of robots) robot.armourUsed = false;
 
-  // Highest priority card goes first.
+  // Highest priority card goes first. A shut-down robot plays no cards,
+  // not even ones stuck in locked registers.
   const order = robots
-    .filter((robot) => !robot.destroyed && robot.registers[r])
+    .filter((robot) => !robot.destroyed && !robot.shutDown && robot.registers[r])
     .sort((a, b) => priorityOf(b, r) - priorityOf(a, r));
 
   for (const robot of order) {
@@ -106,8 +107,9 @@ function* playCard(robot, board, robots, card) {
 }
 
 // Clean up at the end of a round. Returns log messages.
-//   1. Robots standing on a part's square repair 1 damage; a Repair Kit
-//      repairs 1 more, wherever the robot is.
+//   1. Repairs. A robot that shut down this round repairs 2 damage. Standing
+//      on a repair station repairs 1, and so does standing on a part's
+//      square. A Repair Kit repairs 1 more, wherever the robot is.
 //   2. Destroyed robots lose a life, then are rebuilt (or are out of the game).
 //   3. Cards go back to the deck, EXCEPT cards in locked registers, which
 //      stay put for next round.
@@ -117,6 +119,16 @@ export function endOfRound(game) {
 
   for (const robot of robots) {
     if (robot.destroyed) continue;
+    if (robot.shutDown && robot.damage > 0) {
+      const fixed = Math.min(SHUTDOWN_REPAIR, robot.damage);
+      robot.damage -= fixed;
+      messages.push(`${robot.name} reboots after its shutdown, repaired (−${fixed} damage).`);
+    }
+    if (robot.damage > 0 && board.isRepairStation(robot.x, robot.y)) {
+      const fixed = Math.min(STATION_REPAIR, robot.damage);
+      robot.damage -= fixed;
+      messages.push(`${robot.name} gets fixed up at the repair station (−${fixed} damage).`);
+    }
     if (robot.damage > 0 && board.checkpointAt(robot.x, robot.y)) {
       robot.damage--;
       messages.push(`${robot.name} patches itself up with scrap from the part pile (−1 damage).`);
@@ -150,6 +162,7 @@ export function endOfRound(game) {
     deck.discard([...used].filter((card) => !kept.has(card)));
     robot.hand = [];
     robot.registers = next;
+    robot.shutDown = false; // a shutdown only lasts one round
   }
 
   return messages;

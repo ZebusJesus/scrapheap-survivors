@@ -35,6 +35,10 @@ export class Robot {
     this.offers = [];
     this.armourUsed = false;   // Scrap Armour blocks 1 damage per register
 
+    // Shut down for this round: plays no cards and doesn't fire its laser,
+    // but repairs damage at the end of the round (see endOfRound).
+    this.shutDown = false;
+
     // Cards dealt this round, and the cards programmed into each register.
     this.hand = [];
     this.registers = new Array(REGISTER_COUNT).fill(null);
@@ -79,6 +83,13 @@ export class Robot {
 
   isLocked(register) {
     return register >= REGISTER_COUNT - this.lockedCount;
+  }
+
+  // Shut down for this round instead of running a program. Locked
+  // registers keep their cards for next round; the rest are emptied.
+  shutDownForRound() {
+    this.shutDown = true;
+    this.registers = this.registers.map((card, i) => (this.isLocked(i) ? card : null));
   }
 
   get programIsFull() {

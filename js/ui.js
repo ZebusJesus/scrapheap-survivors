@@ -3,11 +3,13 @@
 // (through onChange) whenever the program changes.
 
 import { cardInfo } from "./deck.js";
+import { SHUTDOWN_REPAIR } from "./constants.js";
 
 export function feedbackKind(message) {
   const text = String(message).toLowerCase();
   if (/grabs the|collected|part \d/.test(text)) return "part";
   if (/charges? up|charging/.test(text)) return "charge";
+  if (/repair station|repair kit|reboots|shuts down|patches itself up/.test(text)) return "repair";
   if (/falls apart|wrecked|damage|destroyed|out of lives/.test(text)) return "damage";
   if (/lasers? firing|laser|shot/.test(text)) return "damage";
   if (/wins|every part|last bot ticking/.test(text)) return "win";
@@ -20,11 +22,12 @@ export function feedbackKind(message) {
 }
 
 export class ProgramUI {
-  constructor({ handEl, registersEl, runBtn, clearBtn, onRun }) {
+  constructor({ handEl, registersEl, runBtn, clearBtn, shutdownBtn, onRun, onShutdown }) {
     this.handEl = handEl;
     this.registersEl = registersEl;
     this.runBtn = runBtn;
     this.clearBtn = clearBtn;
+    this.shutdownBtn = shutdownBtn;
     this.robot = null;
     this.enabled = false;
     this.activeRegister = -1;
@@ -33,6 +36,10 @@ export class ProgramUI {
       if (this.canRun) onRun();
     });
     clearBtn.addEventListener("click", () => this.clear());
+    // Shut down instead of running a program: skip this round, repair damage.
+    shutdownBtn.addEventListener("click", () => {
+      if (this.enabled && this.robot) onShutdown();
+    });
 
     // Keyboard shortcuts.
     window.addEventListener("keydown", (event) => {
@@ -157,6 +164,16 @@ export class ProgramUI {
 
     this.runBtn.disabled = !this.canRun;
     this.clearBtn.disabled = !this.enabled;
+    this.shutdownBtn.disabled = !this.enabled;
+    this.shutdownBtn.title = this.shutdownTitle();
+  }
+
+  shutdownTitle() {
+    const damage = this.robot?.damage ?? 0;
+    const fixes = Math.min(SHUTDOWN_REPAIR, damage);
+    const repair = fixes > 0 ? `repair ${fixes} damage` : "repair nothing (you have no damage)";
+    return `Shut down for this round instead of running a program. Your robot plays no cards and doesn't fire its laser, ` +
+      `but belts, gears, lasers and other robots can still move or hit it. At the end of the round you ${repair}.`;
   }
 
   nextOpenRegister() {

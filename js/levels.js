@@ -7,6 +7,7 @@
 //   O        sludge pit (robot sinks and is sent back to its start)
 //   1-9      parts to scavenge, in order (named automatically, see partsFor)
 //   P        charging pad: +1 power point for each register you end on it
+//   +        repair station: repairs 1 damage if you end the round on it
 //   ^ > v <  conveyor belt, moving robots 1 square that way
 //   N E S W  EXPRESS conveyor belt (north/east/south/west), moving 2 squares
 //   L R      old gear wheel, turning robots left (anticlockwise) or right
@@ -69,7 +70,7 @@ export const LEVELS = [
       "....>>>v..",
       ".L.....v..",
       "...O...2.P",
-      ".P........",
+      ".P...+....",
       "...1..O.R.",
       "..........",
       ".......O..",
@@ -103,7 +104,7 @@ export const LEVELS = [
       ".2......3.",
       "....O.....",
       "..EEEEES..",
-      "..N....S..",
+      ".+N....S..",
       "..N.1..S..",
       "..NWWWWW..",
       ".O......O.",
@@ -138,8 +139,8 @@ export const LEVELS = [
       ".EEEEEEES.4.",
       "..O.....S.P.",
       "......1.S...",
-      "....WWWWW...",
-      "...O....O...",
+      ".+..WWWWW...",
+      "...O....O+..",
       "..L.......^.",
       ".P......2.^.",
       "...3.....R^.",
@@ -184,9 +185,9 @@ export const LEVELS = [
       ".4..S..^..3.",
       "....S..^....",
       ".O..v..N..O.",
-      "....v..N....",
+      "..+.v..N....",
       "..P.v..N.P..",
-      "....v..^....",
+      "....v..^.+..",
       ".2..v..^..1.",
       "....>>>^....",
       "..O......O..",
@@ -228,11 +229,11 @@ export const LEVELS = [
       "..N..L.3..S.....",
       "..N.......S..OO.",
       "..NWWWWWWWW.....",
-      "....O...........",
+      "....O.......+...",
       ".P.....R....L...",
       "..........2.....",
       "...v....O....P..",
-      "...v............",
+      "...v.+..........",
       ".1.>>>>>>>v..O..",
       "..........v.....",
       "...O......v.....",
@@ -270,7 +271,7 @@ export const LEVELS = [
     map: [
       "................",
       ".2..O.....O..4..",
-      "....O..P..O.....",
+      "....O..P..O.+...",
       ".OO.O.....O.OO..",
       "................",
       "..EEEEEEEEEEES..",
@@ -281,7 +282,7 @@ export const LEVELS = [
       ".O....O....O....",
       "...1....P....3..",
       ".O..O.....O..O..",
-      "......L..R......",
+      "..+...L..R......",
       "..O..........O..",
       "................",
     ],
