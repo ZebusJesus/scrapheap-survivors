@@ -175,8 +175,25 @@ $("tutorial-btn").addEventListener("click", openTutorial);
 $("start-tutorial-btn").addEventListener("click", openTutorial);
 if (!Tutorial.seen) tutorial.open();
 
-window.addEventListener("pointerdown", () => music.start(), { once: true });
-window.addEventListener("keydown", () => music.start(), { once: true });
+// Which events count as "the player touched the page" differs: on a Mac a
+// mouse pointerdown is enough, but on an iPad a tap only counts on
+// touchend/click. So listen to all of them, and keep listening until sound
+// is really running (iOS can pause it again after you switch apps).
+const AUDIO_UNLOCK_EVENTS = ["pointerdown", "pointerup", "touchend", "click", "keydown"];
+function unlockAudio() {
+  music.start();
+  if (music.running) {
+    for (const type of AUDIO_UNLOCK_EVENTS) window.removeEventListener(type, unlockAudio, true);
+  }
+}
+function listenForAudioUnlock() {
+  for (const type of AUDIO_UNLOCK_EVENTS) window.addEventListener(type, unlockAudio, true);
+}
+listenForAudioUnlock();
+// Coming back to the tab: iOS may have paused sound, so wait for the next tap.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && music.ctx && !music.running) listenForAudioUnlock();
+});
 
 // --- Start screen: game settings ----------------------------------------------
 //
