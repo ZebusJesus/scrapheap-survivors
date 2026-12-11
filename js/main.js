@@ -25,6 +25,7 @@ import { Renderer } from "./renderer.js";
 import { ProgramUI, feedbackKind } from "./ui.js";
 import { ShopUI } from "./shop-ui.js";
 import { ChipTune } from "./music.js";
+import { Tutorial } from "./tutorial.js";
 import {
   readPersonalBests,
   writePersonalBests,
@@ -160,6 +161,20 @@ window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type === "text") return; // typing a name
   if (e.key === "m" || e.key === "M") toggleMute();
 });
+// --- Tutorial -----------------------------------------------------------------
+//
+// Slides that explain the game. They open by themselves on the first visit,
+// and these buttons open them again.
+
+const tutorial = new Tutorial({ getReducedMotion: () => reducedMotion });
+const openTutorial = () => {
+  for (const pop of headerPops) pop.open = false;
+  tutorial.open();
+};
+$("tutorial-btn").addEventListener("click", openTutorial);
+$("start-tutorial-btn").addEventListener("click", openTutorial);
+if (!Tutorial.seen) tutorial.open();
+
 window.addEventListener("pointerdown", () => music.start(), { once: true });
 window.addEventListener("keydown", () => music.start(), { once: true });
 
