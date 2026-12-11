@@ -888,3 +888,14 @@ body[data-reduced-motion="true"] *::after {
   .tut-nav button { min-width: 0; }
   .tut-dots { display: none; }
 }
+
+/* Short screens (most laptops): tighten the start screen so "Start
+   scavenging" fits without scrolling. Hovering a difficulty button still
+   shows its description. */
+@media (max-height: 860px) {
+  #difficulty-options small,
+  #map-difficulty-options small,
+  #difficulty-info,
+  #map-difficulty-info { display: none; }
+  .overlay-box .size-option span { padding: 5px 4px; }
+}

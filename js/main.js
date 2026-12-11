@@ -11,7 +11,7 @@
 //   new OnlineConnection()          (online, online.js)
 
 import { MAX_DAMAGE, LOCK_DAMAGE, REGISTER_COUNT, STARTING_LIVES } from "./constants.js";
-import { LEVELS, MAP_SIZES } from "./levels.js";
+import { LEVELS, MAP_SIZES, MAP_DIFFICULTIES } from "./levels.js";
 import { randomSeed, generateLevel } from "./mapgen.js";
 import { Board } from "./board.js";
 import { Robot } from "./robot.js";
@@ -232,9 +232,36 @@ sizeOptionsEl.addEventListener("change", (e) => {
   settingsChanged();
 });
 
-// The map list: the premade yards of the chosen size, then "random".
+// Map difficulty: how dangerous the junkyard is. One button each, like sizes.
+let chosenMapDifficulty = localStorage.getItem("mapDifficulty") ?? "normal";
+if (!MAP_DIFFICULTIES[chosenMapDifficulty]) chosenMapDifficulty = "normal";
+const mapDifficultyEl = $("map-difficulty-options");
+mapDifficultyEl.replaceChildren(
+  ...Object.entries(MAP_DIFFICULTIES).map(([id, d]) => {
+    const label = document.createElement("label");
+    label.className = "size-option";
+    label.title = d.description;
+    label.innerHTML = `
+      <input type="radio" name="map-difficulty" value="${id}" ${id === chosenMapDifficulty ? "checked" : ""}>
+      <span><strong>${d.label}</strong><small>${d.short}</small></span>
+    `;
+    return label;
+  })
+);
+const showMapDifficultyInfo = () => { $("map-difficulty-info").textContent = MAP_DIFFICULTIES[chosenMapDifficulty].description; };
+mapDifficultyEl.addEventListener("change", (e) => {
+  chosenMapDifficulty = e.target.value;
+  localStorage.setItem("mapDifficulty", chosenMapDifficulty);
+  fillMapList();
+  settingsChanged();
+});
+
+// The map list: the premade yards of the chosen size and map difficulty,
+// then "random".
 function fillMapList(selected = localStorage.getItem("map")) {
-  const options = LEVELS.filter((l) => l.size === chosenSize).map((l) => new Option(l.name, l.id));
+  const options = LEVELS
+    .filter((l) => l.size === chosenSize && l.difficulty === chosenMapDifficulty)
+    .map((l) => new Option(l.name, l.id));
   options.push(new Option("🎲 Random junkyard", "random"));
   mapSelectEl.replaceChildren(...options);
   if (options.some((o) => o.value === selected)) mapSelectEl.value = selected;
@@ -277,6 +304,7 @@ difficultyOptionsEl.addEventListener("change", () => {
 // tell the server (it builds the level and tells everyone in the room).
 function settingsChanged() {
   showDifficultyInfo();
+  showMapDifficultyInfo();
   if (lobby?.isHost) {
     connection.send({ type: "settings", ...currentSettings() });
   } else if (!lobby) {
@@ -285,11 +313,11 @@ function settingsChanged() {
 }
 
 function currentSettings() {
-  return { size: chosenSize, map: mapSelectEl.value, seed: randomYardSeed, difficulty: chosenDifficulty() };
+  return { size: chosenSize, mapDifficulty: chosenMapDifficulty, map: mapSelectEl.value, seed: randomYardSeed, difficulty: chosenDifficulty() };
 }
 
 function chosenLevel() {
-  if (mapSelectEl.value === "random") return generateLevel(chosenSize, randomYardSeed);
+  if (mapSelectEl.value === "random") return generateLevel(chosenSize, randomYardSeed, chosenMapDifficulty);
   return LEVELS.find((l) => l.id === mapSelectEl.value);
 }
 
@@ -298,7 +326,8 @@ function showPreview(level) {
   const board = new Board(level);
   renderer.setBoard(board);
   rerollBtn.hidden = mapSelectEl.value !== "random";
-  mapInfoEl.textContent = `${board.name}: collect ${board.parts.map((p) => p.icon).join(" → ")}`;
+  const danger = MAP_DIFFICULTIES[level.difficulty]?.label ?? "";
+  mapInfoEl.textContent = `${board.name} (${danger}): collect ${board.parts.map((p) => p.icon).join(" → ")}`;
   $("story").textContent = board.story;
 }
 
@@ -306,6 +335,9 @@ function showPreview(level) {
 function showSettings(settings, level) {
   chosenSize = settings.size;
   sizeOptionsEl.querySelector(`input[value="${settings.size}"]`).checked = true;
+  chosenMapDifficulty = settings.mapDifficulty;
+  mapDifficultyEl.querySelector(`input[value="${settings.mapDifficulty}"]`).checked = true;
+  showMapDifficultyInfo();
   fillMapList(settings.map);
   randomYardSeed = settings.seed;
   difficultyOptionsEl.querySelector(`input[value="${settings.difficulty}"]`).checked = true;
@@ -365,6 +397,7 @@ function showStartScreen() {
   else if (!online) showPreview(chosenLevel());
 
   showDifficultyInfo();
+  showMapDifficultyInfo();
   gameOverEl.hidden = true;
   startScreenEl.hidden = false;
   ui.setEnabled(false);
@@ -514,7 +547,8 @@ function onStart(msg) {
   const parts = board.parts.map((p) => `${p.icon} ${p.name}`).join(", then the ");
   const people = msg.seats.filter((s) => s.human).length;
   const who = people > 1 ? `${people} players and ${4 - people} ${DIFFICULTIES[msg.difficulty].label.toLowerCase()} bots` : `${DIFFICULTIES[msg.difficulty].label.toLowerCase()} junkbots`;
-  log(`${board.name}, ${who}. Grab the ${parts}!`);
+  const danger = MAP_DIFFICULTIES[msg.level.difficulty]?.label.toLowerCase();
+  log(`${board.name}${danger ? ` (${danger} yard)` : ""}, ${who}. Grab the ${parts}!`);
   $("parts-rule").textContent = board.parts.map((p, i) => `${p.icon}${i + 1}`).join(", ");
   setHudStatus("Round ready");
   updateStatus();

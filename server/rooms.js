@@ -15,14 +15,14 @@
 //   join    { code, name }          join a room in its lobby
 //   rejoin  { code, token }         get your seat back after a disconnect
 // In the lobby:
-//   settings { size, map, seed, difficulty }   (room host only)
+//   settings { size, mapDifficulty, map, seed, difficulty }   (room host only)
 //   start                                      (room host only)
 //   leave
 // In a game: anything else goes to the GameHost (program, buy, scrap).
 // After a game: lobby  (show me the lobby again)
 
 import crypto from "node:crypto";
-import { LEVELS, MAP_SIZES } from "../js/levels.js";
+import { LEVELS, MAP_SIZES, MAP_DIFFICULTIES } from "../js/levels.js";
 import { generateLevel, randomSeed } from "../js/mapgen.js";
 import { DIFFICULTIES } from "../js/ai.js";
 import { GameHost, BOT_NAMES, SEAT_COLORS, SEAT_COUNT, PROGRAM_SECONDS, SCRAP_SECONDS } from "../js/host.js";
@@ -208,12 +208,13 @@ function closeRoom(room) {
 // Only accept settings that make sense. The server builds the level itself.
 function applySettings(room, s) {
   const size = MAP_SIZES[s.size] ? s.size : "medium";
-  const premade = LEVELS.find((l) => l.id === s.map && l.size === size);
+  const mapDifficulty = MAP_DIFFICULTIES[s.mapDifficulty] ? s.mapDifficulty : "normal";
+  const premade = LEVELS.find((l) => l.id === s.map && l.size === size && l.difficulty === mapDifficulty);
   const map = premade ? premade.id : "random";
   const seed = Number.isInteger(s.seed) && s.seed > 0 && s.seed < 100000 ? s.seed : randomSeed();
   const difficulty = DIFFICULTIES[s.difficulty] ? s.difficulty : "normal";
-  room.settings = { size, map, seed, difficulty };
-  room.level = premade ?? generateLevel(size, seed);
+  room.settings = { size, mapDifficulty, map, seed, difficulty };
+  room.level = premade ?? generateLevel(size, seed, mapDifficulty);
 }
 
 function sendLobby(room, only = null) {
