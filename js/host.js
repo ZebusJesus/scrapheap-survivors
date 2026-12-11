@@ -140,6 +140,7 @@ export class GameHost {
       damage: r.damage, lives: r.lives, out: r.out, destroyed: r.destroyed,
       power: r.power, nextCheckpoint: r.nextCheckpoint, armourUsed: r.armourUsed,
       shutDown: r.shutDown, upgrades: [...r.upgrades],
+      prismUsed: r.prismUsed, mirrorBounces: r.mirrorBounces, batteryCharge: r.batteryCharge,
     }));
   }
 

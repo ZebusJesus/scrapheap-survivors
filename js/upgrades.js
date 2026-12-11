@@ -9,17 +9,21 @@
 //   doubleLaser, rearLaser, gyro, hover   elements.js
 //   overclock            engine.js (runProgram)
 //   memory               robot.js (handSize)
+//   prism, mirror, leafBlower   elements.js (fireLasers)
+//   ductTape             robot.js (damageRobot)
+//   battery              engine.js (endOfRound)
+//   antenna              upgrades.js (rollOffers, below)
 //
 // `value` is how much a Hard bot wants each one (higher = buy sooner).
 
-import { SHOP_OFFERS } from "./constants.js";
+import { SHOP_OFFERS, MIRROR_BOUNCES } from "./constants.js";
 import { shuffle } from "./deck.js";
 
 export const UPGRADES = {
   // Defence
   armour: {
     name: "Scrap Armour", kind: "Defence", cost: 4, icon: "🛡️", value: 8,
-    text: "Ignore the first point of damage you take each register.",
+    text: "Ignore the first point of damage you take each round.",
   },
   magnets: {
     name: "Magnet Boots", kind: "Defence", cost: 3, icon: "🧲", value: 5,
@@ -28,6 +32,18 @@ export const UPGRADES = {
   repairKit: {
     name: "Repair Kit", kind: "Defence", cost: 3, icon: "🔧", value: 7,
     text: "Repair 1 extra damage at the end of every round.",
+  },
+  prism: {
+    name: "Busted Headlight Prism", kind: "Defence", cost: 3, icon: "🔆", value: 7,
+    text: "The first laser that hits you each round bends 90° to the right and carries on. It doesn't hurt you.",
+  },
+  mirror: {
+    name: "Hubcap Mirror", kind: "Defence", cost: 3, icon: "🪞", value: 6,
+    text: `The next ${MIRROR_BOUNCES} lasers that hit you bounce back at whoever fired them. Then it cracks and falls off.`,
+  },
+  ductTape: {
+    name: "Duct Tape", kind: "Defence", cost: 1, icon: "🩹", value: 4,
+    text: "The first time you'd fall apart from damage, hold together on 9 instead. Then it's used up.",
   },
   // Weapons
   doubleLaser: {
@@ -41,6 +57,10 @@ export const UPGRADES = {
   ram: {
     name: "Ram Plate", kind: "Weapon", cost: 2, icon: "🐏", value: 3,
     text: "Robots you push take 1 damage.",
+  },
+  leafBlower: {
+    name: "Leaf Blower", kind: "Weapon", cost: 4, icon: "🍃", value: 6,
+    text: "Robots your laser hits get blown 1 square away from you.",
   },
   // Movement
   hover: {
@@ -60,12 +80,22 @@ export const UPGRADES = {
     name: "Overclock Chip", kind: "Brains", cost: 2, icon: "⏱️", value: 5,
     text: "+100 priority on every card, so you usually move first.",
   },
+  battery: {
+    name: "Potato Battery", kind: "Brains", cost: 3, icon: "🥔", value: 6,
+    text: "+1 extra ⚡ every second round.",
+  },
+  antenna: {
+    name: "Coat-Hanger Antenna", kind: "Brains", cost: 2, icon: "📡", value: 3,
+    text: "The Junk Shop shows you 1 extra offer.",
+  },
 };
 
 // Pick this round's offers for a robot: random upgrades it doesn't own yet.
+// A Coat-Hanger Antenna picks up one more.
 export function rollOffers(robot) {
   const notOwned = Object.keys(UPGRADES).filter((id) => !robot.has(id));
-  robot.offers = shuffle(notOwned).slice(0, SHOP_OFFERS);
+  const count = SHOP_OFFERS + (robot.has("antenna") ? 1 : 0);
+  robot.offers = shuffle(notOwned).slice(0, count);
 }
 
 export function canBuy(robot, id) {
@@ -77,6 +107,7 @@ export function buyUpgrade(robot, id) {
   if (!canBuy(robot, id)) return false;
   robot.power -= UPGRADES[id].cost;
   robot.upgrades.add(id);
+  if (id === "mirror") robot.mirrorBounces = MIRROR_BOUNCES; // a fresh, uncracked hubcap
   robot.offers = robot.offers.filter((o) => o !== id);
   return true;
 }

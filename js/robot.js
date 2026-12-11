@@ -33,7 +33,10 @@ export class Robot {
     this.power = 0;
     this.upgrades = new Set(); // upgrade ids, e.g. "armour"
     this.offers = [];
-    this.armourUsed = false;   // Scrap Armour blocks 1 damage per register
+    this.armourUsed = false;   // Scrap Armour blocks 1 damage per round
+    this.prismUsed = false;    // the Prism bends 1 laser per round
+    this.mirrorBounces = 0;    // lasers the Hubcap Mirror can still bounce
+    this.batteryCharge = 0;    // Potato Battery: rounds since its last ⚡
 
     // Shut down for this round: plays no cards and doesn't fire its laser,
     // but repairs damage at the end of the round (see endOfRound).
@@ -135,6 +138,12 @@ export function damageRobot(robot, amount, source) {
 
   robot.damage += amount;
   messages.push(`${robot.name} takes ${amount} damage from ${source} (${robot.damage} total).`);
+  // Duct Tape holds a robot together ONCE, then it's used up.
+  if (robot.damage >= MAX_DAMAGE && robot.has("ductTape")) {
+    robot.damage = MAX_DAMAGE - 1;
+    robot.upgrades.delete("ductTape");
+    messages.push(`${robot.name} is held together with 🩹 Duct Tape (${robot.damage} damage). The tape's used up.`);
+  }
   if (robot.damage >= MAX_DAMAGE && !robot.destroyed) {
     robot.destroy("damage");
     messages.push(`${robot.name} falls apart into a heap of scrap!`);

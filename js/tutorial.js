@@ -340,6 +340,36 @@ const SLIDES = [
     },
   },
   {
+    title: "Laser tricks",
+    text: `
+      <p>Some upgrades turn lasers aside, so they don't hurt you:</p>
+      <ul class="tut-upgrades">${["mirror", "prism"].map(upgradeItem).join("")}</ul>
+      <p>Other new junk: ${["leafBlower", "battery", "ductTape", "antenna"].map((id) => `${UPGRADES[id].icon} ${UPGRADES[id].name}`).join(", ")}.
+      Open <strong>Your upgrades</strong> in the shop to read what yours do.</p>`,
+    scene: {
+      map: [
+        "......",
+        "......",
+        "......",
+      ],
+      robots: [
+        { color: ORANGE, x: 0, y: 0, dir: E },
+        { color: BLUE, x: 4, y: 0, dir: W, upgrades: ["mirror"], mirrorBounces: 2 },
+        { color: PURPLE, x: 5, y: 2, dir: W },
+        { color: YELLOW, x: 2, y: 2, dir: N, upgrades: ["prism"] },
+      ],
+      frames: [
+        [{}, {}, {}, {}],
+        // The mirror bounces Orange's shot straight back at Orange.
+        [{}, { mirrorBounces: 1 }, {}, {}, { beam: [0.85, 0.5, 4.5, 0.5] }, { beam: [4.5, 0.5, 0.5, 0.5], hit: 0 }],
+        [{}, {}, {}, {}],
+        // The prism bends Purple's shot 90° to the right (up the yard).
+        [{}, {}, {}, { prismUsed: true }, { beam: [4.65, 2.5, 2.5, 2.5] }, { beam: [2.5, 2.5, 2.5, 0] }],
+        [{}, {}, {}, {}],
+      ],
+    },
+  },
+  {
     title: "Solo or online",
     text: `
       <div class="tut-modes">
@@ -649,6 +679,7 @@ export class Tutorial {
     this.robots = scene.robots.map((r) => {
       const robot = new Robot({ name: "", ...r });
       robot.shutDown = Boolean(r.shutDown);
+      robot.upgrades = new Set(r.upgrades ?? []);
       return robot;
     });
     // Big enough to read, never wider than the box.
@@ -668,7 +699,9 @@ export class Tutorial {
     renderer.targetCheckpoint = scene.target?.[step] ?? null;
     // Back to the start: jump there, rather than sliding back across the yard.
     if (step === 0) {
-      scene.robots.forEach((r, i) => Object.assign(robots[i], { x: r.x, y: r.y, dir: r.dir, destroyed: false }));
+      scene.robots.forEach((r, i) => Object.assign(robots[i], {
+        x: r.x, y: r.y, dir: r.dir, destroyed: false, mirrorBounces: r.mirrorBounces ?? 0, prismUsed: false,
+      }));
       renderer.views.clear();
     }
     frame.forEach((change, i) => {
@@ -687,7 +720,7 @@ export class Tutorial {
         return;
       }
       const robot = robots[i];
-      for (const key of ["x", "y", "dir", "destroyed"]) if (key in change) robot[key] = change[key];
+      for (const key of ["x", "y", "dir", "destroyed", "mirrorBounces", "prismUsed"]) if (key in change) robot[key] = change[key];
       if (change.repair) renderer.repair(robot);
       if (change.charge) renderer.sparks(robot);
       if (change.collect) renderer.collect(robot);

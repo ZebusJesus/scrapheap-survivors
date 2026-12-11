@@ -266,17 +266,30 @@ export function traceBeam(board, robots, x, y, dir, includeStart) {
 // Rear Laser). All beams are traced first and damage is added afterwards, so
 // lasers fire simultaneously: a robot destroyed by a laser still gets to
 // fire its own.
+//
+// Two upgrades change where a beam goes when it hits:
+//   Hubcap Mirror  the beam bounces straight back and hits whoever fired it
+//                  (a wall laser's bounce just goes back into the wall).
+//                  Each bounce uses up one of the mirror's bounces.
+//   Prism          the first beam each round turns 90° to the right and
+//                  carries on from the robot, so it can hit someone else.
+// Either way the robot that was hit takes no damage. A beam can only be
+// turned aside a few times, so two prisms can't pass it round for ever.
+const MAX_BOUNCES = 3;
+
 function* fireLasers(game) {
   const { board, robots } = game;
   const beams = [];
   const hits = new Map(); // robot -> damage taken
+  const blown = [];       // Leaf Blower: { robot, dir } to blow away afterwards
 
-  const fire = (x, y, dir, includeStart, color, fromRobot, damage = 1) => {
+  // `shooter` is the robot that fired (null for a wall laser).
+  const fire = (x, y, dir, includeStart, color, fromRobot, damage = 1, shooter = null, bounces = 0) => {
     const { hit, end } = traceBeam(board, robots, x, y, dir, includeStart);
     // Beam positions are in squares (0.5 = middle of a square), drawn by
     // the renderer. Wall lasers start at the square's back edge; robot
-    // lasers start at the robot's front.
-    const startOffset = fromRobot ? 0.35 : -0.5;
+    // lasers start at the robot's front (or middle, for a bent beam).
+    const startOffset = bounces > 0 ? 0 : fromRobot ? 0.35 : -0.5;
     const endOffset = hit ? 0 : 0.5;
     beams.push({
       x1: x + 0.5 + DX[dir] * startOffset,
@@ -286,8 +299,34 @@ function* fireLasers(game) {
       color,
       thick: damage > 1,
     });
-    if (hit) hits.set(hit, (hits.get(hit) ?? 0) + damage);
+    if (!hit) return;
+
+    if (bounces < MAX_BOUNCES && hit.has("mirror") && hit.mirrorBounces > 0) {
+      hit.mirrorBounces--;
+      notes.push(`${hit.name}'s 🪞 Hubcap Mirror bounces the laser back${shooter ? ` at ${shooter.name}` : ""}!`);
+      if (hit.mirrorBounces === 0) {
+        hit.upgrades.delete("mirror");
+        notes.push(`${hit.name}'s Hubcap Mirror cracks and falls off.`);
+      }
+      if (shooter) {
+        beams.push({
+          x1: hit.x + 0.5, y1: hit.y + 0.5, x2: shooter.x + 0.5, y2: shooter.y + 0.5, color, thick: damage > 1,
+        });
+        hits.set(shooter, (hits.get(shooter) ?? 0) + damage);
+      }
+      return;
+    }
+    if (bounces < MAX_BOUNCES && hit.has("prism") && !hit.prismUsed) {
+      hit.prismUsed = true;
+      notes.push(`${hit.name}'s 🔆 Prism bends the laser sideways!`);
+      fire(hit.x, hit.y, turnRight(dir), false, color, true, damage, shooter, bounces + 1);
+      return;
+    }
+
+    hits.set(hit, (hits.get(hit) ?? 0) + damage);
+    if (shooter && shooter !== hit && shooter.has("leafBlower")) blown.push({ robot: hit, dir });
   };
+  const notes = [];
 
   for (const laser of board.lasers) {
     fire(laser.x, laser.y, laser.dir, true, "#ff3b3b", false);
@@ -295,12 +334,13 @@ function* fireLasers(game) {
   for (const robot of robots) {
     if (robot.destroyed || robot.shutDown) continue; // shut down: laser's off too
     const power = robot.has("doubleLaser") ? 2 : 1;
-    fire(robot.x, robot.y, robot.dir, false, robot.color, true, power);
-    if (robot.has("rearLaser")) fire(robot.x, robot.y, uTurn(robot.dir), false, robot.color, true, power);
+    fire(robot.x, robot.y, robot.dir, false, robot.color, true, power, robot);
+    if (robot.has("rearLaser")) fire(robot.x, robot.y, uTurn(robot.dir), false, robot.color, true, power, robot);
   }
 
   if (beams.length === 0) return;
   yield { type: "lasers", beams };
+  for (const text of notes) yield { type: "message", text };
 
   for (const [robot, damage] of hits) {
     // A robot that's been shot may scrap one of its upgrades to block the
@@ -320,6 +360,22 @@ function* fireLasers(game) {
       }
     }
     for (const text of damageRobot(robot, damage, "lasers")) yield { type: "message", text };
+  }
+
+  // Leaf Blower: robots that were hit get blown one square along the beam,
+  // like a pusher (so they can shove others, or go into a pit or off the
+  // edge). Magnet Boots hold them still.
+  for (const { robot, dir } of blown) {
+    if (robot.destroyed) continue;
+    if (robot.has("magnets")) {
+      yield { type: "message", text: `A Leaf Blower can't shift ${robot.name}'s Magnet Boots.` };
+      continue;
+    }
+    const result = moveOneSquare(robot, dir, board, robots, { ram: false });
+    if (result.blocked) continue;
+    yield { type: "message", text: `🍃 ${robot.name} is blown backwards!` };
+    for (const text of result.messages) yield { type: "message", text };
+    yield { type: "step", robot };
   }
 }
 
