@@ -34,11 +34,18 @@ export class ChipTune {
     this.timer = null;
   }
 
-  // Browsers only allow sound after the player has clicked or pressed a
-  // key, so main.js calls this from a click/keydown handler.
+  // Browsers only allow sound after the player has tapped, clicked or
+  // pressed a key, so main.js calls this from those handlers. It is safe to
+  // call again and again: it only does the work still left to do.
   start() {
     if (!this.ctx) this.setUp();
-    if (this.ctx.state === "suspended") this.ctx.resume();
+    // iPad/iPhone: the context starts "suspended", and iOS also "interrupts"
+    // it when you switch apps or lock the screen. resume() only works from
+    // inside a tap, which is why main.js keeps calling start() on taps.
+    if (this.ctx.state !== "running") {
+      this.ctx.resume?.().catch(() => {});
+      this.playSilence();
+    }
     if (this.timer) return;
     this.nextTime = this.ctx.currentTime + 0.05;
     this.timer = setInterval(() => this.schedule(), TIMER_MS);
@@ -122,8 +129,21 @@ export class ChipTune {
 
   // --- Behind the scenes ---------------------------------------------------
 
+  // True once the browser is really letting the game make sound.
+  get running() {
+    return this.ctx?.state === "running";
+  }
+
   setUp() {
-    const ctx = (this.ctx = new AudioContext());
+    // iOS treats web sound as "ambient" by default, which the silent switch
+    // (or Silent Mode in Control Center) mutes. "playback" makes it behave
+    // like a video: it plays with silent mode on. Safari 17+ only; the game's
+    // own mute button still works everywhere.
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+
+    // Older iPads (iOS 14.4 and earlier) only know the prefixed name.
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = (this.ctx = new AudioCtx());
     // Everything plays into one master volume control.
     this.master = ctx.createGain();
     this.master.connect(ctx.destination);
@@ -139,6 +159,16 @@ export class ChipTune {
     this.noise = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+  }
+
+  // Older iOS only "unlocks" sound once something actually plays inside a
+  // tap, so play one sample of silence.
+  playSilence() {
+    const { ctx } = this;
+    const src = ctx.createBufferSource();
+    src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    src.connect(ctx.destination);
+    src.start(0);
   }
 
   applyVolume() {
