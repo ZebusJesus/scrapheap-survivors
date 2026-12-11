@@ -482,7 +482,7 @@ function onStart(msg) {
   renderer.setBoard(board);
   runSummary = createRunSummary();
   const robots = msg.seats.map((seat, i) => {
-    const robot = new Robot({ name: seat.name, color: seat.color, ...board.starts[i] });
+    const robot = new Robot({ name: seat.name, color: seat.color, ...(seat.start ?? board.starts[i]) });
     robot.isBot = !seat.human;
     robot.isYou = i === msg.you;
     return robot;

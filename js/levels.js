@@ -22,6 +22,8 @@
 // fires in direction `fires` until it hits junk or a robot.
 //
 // Starts: where the four robots appear. dir: 0=N 1=E 2=S 3=W
+// They sit on the bottom row, each about the same number of moves from part 1
+// (test/fairness.test.js checks this). Who gets which is shuffled each game.
 
 export const STORY =
   "Deep in the scrapheap, a few little robots are still ticking. Their " +
@@ -95,10 +97,10 @@ export const LEVELS = [
       { x: 0, y: 10, fires: "E" },
     ],
     starts: [
-      { x: 1, y: 13, dir: 0 },
-      { x: 4, y: 13, dir: 0 },
-      { x: 9, y: 13, dir: 0 },
-      { x: 12, y: 13, dir: 0 },
+      { x: 0, y: 13, dir: 0 },
+      { x: 2, y: 13, dir: 0 },
+      { x: 6, y: 13, dir: 0 },
+      { x: 8, y: 13, dir: 0 },
     ],
   },
   {
@@ -133,9 +135,9 @@ export const LEVELS = [
       { x: 13, y: 10, fires: "W" },
     ],
     starts: [
-      { x: 1, y: 13, dir: 0 },
-      { x: 4, y: 13, dir: 0 },
-      { x: 9, y: 13, dir: 0 },
+      { x: 0, y: 13, dir: 0 },
+      { x: 2, y: 13, dir: 0 },
+      { x: 10, y: 13, dir: 0 },
       { x: 12, y: 13, dir: 0 },
     ],
   },
@@ -182,10 +184,10 @@ export const LEVELS = [
       { x: 8, y: 0, fires: "S" },
     ],
     starts: [
-      { x: 2, y: 17, dir: 0 },
-      { x: 5, y: 17, dir: 0 },
-      { x: 12, y: 17, dir: 0 },
+      { x: 1, y: 17, dir: 0 },
+      { x: 3, y: 17, dir: 0 },
       { x: 15, y: 17, dir: 0 },
+      { x: 17, y: 17, dir: 0 },
     ],
   },
   {
@@ -204,7 +206,7 @@ export const LEVELS = [
       "...P..v....N..P...",
       "..O...v....^..+...",
       "......v....^......",
-      "..2...v....^...1..",
+      "..2...v....^.1....",
       "......>>>>>^..O...",
       "..................",
       "...O....R.....O...",
@@ -217,20 +219,20 @@ export const LEVELS = [
       { x: 8, y: 6, side: "E" },
       { x: 8, y: 8, side: "E" },
       { x: 8, y: 9, side: "E" },
-      { x: 15, y: 11, side: "N" },
+      { x: 13, y: 11, side: "N" },
       { x: 2, y: 11, side: "S" },
       { x: 2, y: 2, side: "E" },
-      { x: 15, y: 11, side: "W" },
+      { x: 13, y: 11, side: "W" },
     ],
     lasers: [
       { x: 17, y: 6, fires: "W" },
       { x: 0, y: 14, fires: "E" },
     ],
     starts: [
-      { x: 2, y: 17, dir: 0 },
-      { x: 5, y: 17, dir: 0 },
-      { x: 12, y: 17, dir: 0 },
+      { x: 9, y: 17, dir: 0 },
+      { x: 11, y: 17, dir: 0 },
       { x: 15, y: 17, dir: 0 },
+      { x: 17, y: 17, dir: 0 },
     ],
   },
 
@@ -257,7 +259,7 @@ export const LEVELS = [
       "....v......O......P.^.",
       "....v..+..............",
       "....v..............R..",
-      ".1..>>>>>>>>>>v...O...",
+      "...1>>>>>>>>>>v...O...",
       "..............v.......",
       "........O.....v.......",
       "....O.........v.......",
@@ -268,7 +270,7 @@ export const LEVELS = [
       { x: 17, y: 4, side: "S" },
       { x: 18, y: 4, side: "S" },
       { x: 17, y: 4, side: "W" },
-      { x: 1, y: 17, side: "N" },
+      { x: 3, y: 17, side: "N" },
       { x: 7, y: 11, side: "E" },
       { x: 7, y: 13, side: "E" },
       { x: 7, y: 14, side: "E" },
@@ -283,10 +285,10 @@ export const LEVELS = [
       { x: 0, y: 6, fires: "E" },
     ],
     starts: [
-      { x: 3, y: 21, dir: 0 },
-      { x: 8, y: 21, dir: 0 },
-      { x: 13, y: 21, dir: 0 },
-      { x: 18, y: 21, dir: 0 },
+      { x: 0, y: 21, dir: 0 },
+      { x: 2, y: 21, dir: 0 },
+      { x: 4, y: 21, dir: 0 },
+      { x: 6, y: 21, dir: 0 },
     ],
   },
   {
@@ -332,10 +334,10 @@ export const LEVELS = [
       { x: 11, y: 0, fires: "S" },
     ],
     starts: [
-      { x: 1, y: 21, dir: 0 },
-      { x: 7, y: 21, dir: 0 },
-      { x: 14, y: 21, dir: 0 },
-      { x: 20, y: 21, dir: 0 },
+      { x: 0, y: 21, dir: 0 },
+      { x: 2, y: 21, dir: 0 },
+      { x: 6, y: 21, dir: 0 },
+      { x: 8, y: 21, dir: 0 },
     ],
   },
 ];
