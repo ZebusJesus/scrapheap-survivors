@@ -55,6 +55,14 @@ export class Renderer {
 
     // Seconds since the game started: drives moving belts, gears and sludge.
     this.time = 0;
+
+    // Everything is drawn in "board units" (TILE_SIZE per square), then
+    // scaled up or down so one canvas pixel matches one screen pixel. That
+    // keeps the board sharp however big CSS stretches it.
+    this.scale = 1;
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => this.fitToScreen()).observe(canvas);
+    }
   }
 
   // Switch to drawing a different junkyard (a new game, or a preview on the
@@ -62,10 +70,11 @@ export class Renderer {
   setBoard(board) {
     const { canvas } = this;
     this.board = board;
-    // Size the canvas to fit the board exactly. CSS then scales it down if
-    // it doesn't fit on screen.
-    canvas.width = board.width * TILE_SIZE;
-    canvas.height = board.height * TILE_SIZE;
+    // The board's size in board units. CSS decides how big it shows on
+    // screen, and fitToScreen() matches the canvas's pixels to that.
+    this.boardWidth = board.width * TILE_SIZE;
+    this.boardHeight = board.height * TILE_SIZE;
+    canvas.style.aspectRatio = `${board.width} / ${board.height}`;
     this.views.clear();
     this.particles = [];
     this.beams = [];
@@ -83,6 +92,24 @@ export class Renderer {
     // The dirt floor never changes, so draw it ONCE onto a hidden canvas and
     // copy that onto the screen each frame. Much faster than redrawing
     // hundreds of specks 60 times a second.
+    this.fitToScreen(true);
+  }
+
+  // Give the canvas one pixel for every screen pixel it covers, and repaint
+  // the floor at that size. Called for a new board and whenever the canvas
+  // changes size (the window was resized, or zoomed).
+  fitToScreen(force = false) {
+    const { canvas, board } = this;
+    if (!board) return;
+    const shown = canvas.getBoundingClientRect().width;
+    const ratio = window.devicePixelRatio || 1;
+    let scale = shown > 0 ? (shown * ratio) / this.boardWidth : 1;
+    // Round to a quarter, so small wobbles in size don't repaint the floor.
+    scale = Math.min(4, Math.max(0.5, Math.ceil(scale * 4) / 4));
+    if (!force && scale === this.scale) return;
+    this.scale = scale;
+    canvas.width = Math.round(this.boardWidth * scale);
+    canvas.height = Math.round(this.boardHeight * scale);
     this.floor = this.paintFloor();
   }
 
@@ -109,10 +136,12 @@ export class Renderer {
   }
 
   draw(robots, dt) {
-    const { ctx, canvas } = this;
+    const { ctx, boardWidth, boardHeight } = this;
     this.time += dt;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(this.floor, 0, 0);
+    // From here on, draw in board units: the scale turns them into pixels.
+    ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    ctx.clearRect(0, 0, boardWidth, boardHeight);
+    ctx.drawImage(this.floor, 0, 0, boardWidth, boardHeight);
     ctx.save();
     if (this.shakeLife > 0) {
       this.shakeLife -= dt;
@@ -144,7 +173,7 @@ export class Renderer {
         ctx.save();
         ctx.globalAlpha = Math.max(0, this.flash.life * 2.5);
         ctx.fillStyle = this.flash.color;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillRect(0, 0, boardWidth, boardHeight);
         ctx.restore();
       }
       if (this.flash.life <= 0) this.flash = null;
@@ -159,6 +188,7 @@ export class Renderer {
     floor.width = this.canvas.width;
     floor.height = this.canvas.height;
     const ctx = floor.getContext("2d");
+    ctx.scale(this.scale, this.scale);
     const rand = seededRandom(1234);
 
     for (let y = 0; y < board.height; y++) {

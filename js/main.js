@@ -38,6 +38,17 @@ const $ = (id) => document.getElementById(id);
 const renderer = new Renderer($("board"));
 const robotListEl = $("robots");
 const logEl = $("log");
+const logPop = $("log-pop");
+const logDot = $("log-dot");
+// Opening the log clears the "something new" dot.
+logPop.addEventListener("toggle", () => { if (logPop.open) logDot.hidden = true; });
+// The log and "How to play" open in the same spot, so only one at a time.
+const headerPops = document.querySelectorAll("header details");
+for (const pop of headerPops) {
+  pop.addEventListener("toggle", () => {
+    if (pop.open) for (const other of headerPops) if (other !== pop) other.open = false;
+  });
+}
 const startScreenEl = $("start-screen");
 const gameOverEl = $("game-over");
 
@@ -826,6 +837,7 @@ function log(message) {
   const kind = feedbackKind(message);
   if (kind) li.dataset.feedback = kind;
   logEl.prepend(li); // newest at the top
+  if (!logPop.open) logDot.hidden = false;
 }
 
 function robotNamedIn(text) {
