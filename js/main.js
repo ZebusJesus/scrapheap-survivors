@@ -232,40 +232,35 @@ sizeOptionsEl.addEventListener("change", (e) => {
   settingsChanged();
 });
 
-// Map difficulty: how dangerous the junkyard is. One button each, like sizes.
+// Map difficulty: how dangerous the junkyard is. There's no separate
+// button for it: picking a yard picks its difficulty, and there's a Random
+// card for each difficulty.
 let chosenMapDifficulty = localStorage.getItem("mapDifficulty") ?? "normal";
 if (!MAP_DIFFICULTIES[chosenMapDifficulty]) chosenMapDifficulty = "normal";
-const mapDifficultyEl = $("map-difficulty-options");
-mapDifficultyEl.replaceChildren(
-  ...Object.entries(MAP_DIFFICULTIES).map(([id, d]) => {
-    const label = document.createElement("label");
-    label.className = "size-option";
-    label.title = d.description;
-    label.innerHTML = `
-      <input type="radio" name="map-difficulty" value="${id}" ${id === chosenMapDifficulty ? "checked" : ""}>
-      <span><strong>${d.label}</strong><small>${d.short}</small></span>
-    `;
-    return label;
-  })
-);
-const showMapDifficultyInfo = () => { $("map-difficulty-info").textContent = MAP_DIFFICULTIES[chosenMapDifficulty].description; };
-mapDifficultyEl.addEventListener("change", (e) => {
-  chosenMapDifficulty = e.target.value;
-  localStorage.setItem("mapDifficulty", chosenMapDifficulty);
-  fillMapList();
-  settingsChanged();
-});
 
-// The map list: the premade yards of the chosen size and map difficulty,
-// then "random".
+const DIFFICULTY_ORDER = Object.keys(MAP_DIFFICULTIES); // easy, normal, hard
+const randomValue = (difficulty) => `random-${difficulty}`;
+const isRandom = (value) => value.startsWith("random-");
+
+// The map list: every premade yard of the chosen size, easiest first, then a
+// random yard for each difficulty.
 function fillMapList(selected = localStorage.getItem("map")) {
-  const options = LEVELS
-    .filter((l) => l.size === chosenSize && l.difficulty === chosenMapDifficulty)
-    .map((l) => new Option(l.name, l.id));
-  options.push(new Option("🎲 Random junkyard", "random"));
+  const premade = LEVELS
+    .filter((l) => l.size === chosenSize)
+    .sort((a, b) => DIFFICULTY_ORDER.indexOf(a.difficulty) - DIFFICULTY_ORDER.indexOf(b.difficulty));
+  const options = premade.map((l) => new Option(l.name, l.id));
+  for (const d of DIFFICULTY_ORDER) options.push(new Option(`🎲 Random (${MAP_DIFFICULTIES[d].label})`, randomValue(d)));
   mapSelectEl.replaceChildren(...options);
+  // Older saves said just "random": that means the random yard at the saved difficulty.
+  if (selected === "random") selected = randomValue(chosenMapDifficulty);
   if (options.some((o) => o.value === selected)) mapSelectEl.value = selected;
+  else mapSelectEl.value = premade.find((l) => l.difficulty === chosenMapDifficulty)?.id ?? options[0].value;
+  chosenMapDifficulty = difficultyOf(mapSelectEl.value);
   fillGallery();
+}
+
+function difficultyOf(value) {
+  return isRandom(value) ? value.slice("random-".length) : LEVELS.find((l) => l.id === value).difficulty;
 }
 
 // --- The yard gallery: a little picture of each yard to pick from ----------
@@ -300,8 +295,9 @@ function yardPicture(level) {
 function fillGallery() {
   galleryEl.replaceChildren(
     ...[...mapSelectEl.options].map((option) => {
-      const level = option.value === "random"
-        ? generateLevel(chosenSize, randomYardSeed, chosenMapDifficulty)
+      const difficulty = difficultyOf(option.value);
+      const level = isRandom(option.value)
+        ? generateLevel(chosenSize, randomYardSeed, difficulty)
         : LEVELS.find((l) => l.id === option.value);
       const card = document.createElement("button");
       card.type = "button";
@@ -312,9 +308,13 @@ function fillGallery() {
       const img = document.createElement("img");
       img.src = yardPicture(level);
       img.alt = "";
+      card.title = MAP_DIFFICULTIES[difficulty].description;
+      const badge = document.createElement("b");
+      badge.className = `yard-badge ${difficulty}`;
+      badge.textContent = MAP_DIFFICULTIES[difficulty].label;
       const name = document.createElement("span");
-      name.textContent = option.value === "random" ? "🎲 Random" : option.textContent;
-      card.append(img, name);
+      name.textContent = isRandom(option.value) ? "🎲 Random" : option.textContent;
+      card.append(img, badge, name);
       return card;
     })
   );
@@ -335,24 +335,35 @@ function markChosenYard() {
 }
 
 // "Look at the whole yard": hide the start panel to show the full preview
-// behind it. Any click, tap or key brings the panel back.
+// behind it. The Back button, a click or tap anywhere, or any key brings
+// the panel back.
+function stopPeeking() {
+  if (!startScreenEl.classList.contains("peeking")) return;
+  startScreenEl.classList.remove("peeking");
+  window.removeEventListener("pointerdown", stopPeeking, true);
+  window.removeEventListener("keydown", stopPeeking, true);
+  $("peek-btn").focus();
+}
+
 $("peek-btn").addEventListener("click", (e) => {
   e.stopPropagation();
   startScreenEl.classList.add("peeking");
-  const back = (ev) => {
-    ev.preventDefault?.();
-    startScreenEl.classList.remove("peeking");
-    window.removeEventListener("pointerdown", back, true);
-    window.removeEventListener("keydown", back, true);
-  };
+  $("peek-back").focus();
+  // Listen from the next moment on, so the click that opened it doesn't count.
   setTimeout(() => {
-    window.addEventListener("pointerdown", back, true);
-    window.addEventListener("keydown", back, true);
+    window.addEventListener("pointerdown", stopPeeking, true);
+    window.addEventListener("keydown", stopPeeking, true);
   });
+});
+$("peek-back").addEventListener("click", stopPeeking);
+startScreenEl.addEventListener("click", (e) => {
+  if (e.target === startScreenEl) stopPeeking();
 });
 
 mapSelectEl.addEventListener("change", () => {
   localStorage.setItem("map", mapSelectEl.value);
+  chosenMapDifficulty = difficultyOf(mapSelectEl.value);
+  localStorage.setItem("mapDifficulty", chosenMapDifficulty);
   settingsChanged();
 });
 
@@ -389,7 +400,6 @@ difficultyOptionsEl.addEventListener("change", () => {
 // tell the server (it builds the level and tells everyone in the room).
 function settingsChanged() {
   showDifficultyInfo();
-  showMapDifficultyInfo();
   if (lobby?.isHost) {
     connection.send({ type: "settings", ...currentSettings() });
   } else if (!lobby) {
@@ -398,11 +408,12 @@ function settingsChanged() {
 }
 
 function currentSettings() {
-  return { size: chosenSize, mapDifficulty: chosenMapDifficulty, map: mapSelectEl.value, seed: randomYardSeed, difficulty: chosenDifficulty() };
+  const map = isRandom(mapSelectEl.value) ? "random" : mapSelectEl.value;
+  return { size: chosenSize, mapDifficulty: chosenMapDifficulty, map, seed: randomYardSeed, difficulty: chosenDifficulty() };
 }
 
 function chosenLevel() {
-  if (mapSelectEl.value === "random") return generateLevel(chosenSize, randomYardSeed, chosenMapDifficulty);
+  if (isRandom(mapSelectEl.value)) return generateLevel(chosenSize, randomYardSeed, chosenMapDifficulty);
   return LEVELS.find((l) => l.id === mapSelectEl.value);
 }
 
@@ -411,7 +422,7 @@ function showPreview(level) {
   markChosenYard();
   const board = new Board(level);
   renderer.setBoard(board);
-  rerollBtn.hidden = mapSelectEl.value !== "random";
+  rerollBtn.hidden = !isRandom(mapSelectEl.value);
   const danger = MAP_DIFFICULTIES[level.difficulty]?.label ?? "";
   mapInfoEl.textContent = `${board.name} (${danger}): collect ${board.parts.map((p) => p.icon).join(" → ")}`;
   $("story").textContent = board.story;
@@ -422,11 +433,8 @@ function showSettings(settings, level) {
   chosenSize = settings.size;
   sizeOptionsEl.querySelector(`input[value="${settings.size}"]`).checked = true;
   chosenMapDifficulty = settings.mapDifficulty;
-  mapDifficultyEl.querySelector(`input[value="${settings.mapDifficulty}"]`).checked = true;
-  showMapDifficultyInfo();
-  fillMapList(settings.map);
   randomYardSeed = settings.seed;
-  fillGallery();
+  fillMapList(settings.map === "random" ? randomValue(settings.mapDifficulty) : settings.map);
   difficultyOptionsEl.querySelector(`input[value="${settings.difficulty}"]`).checked = true;
   showDifficultyInfo();
   showPreview(level);
@@ -484,7 +492,6 @@ function showStartScreen() {
   else if (!online) showPreview(chosenLevel());
 
   showDifficultyInfo();
-  showMapDifficultyInfo();
   gameOverEl.hidden = true;
   startScreenEl.hidden = false;
   ui.setEnabled(false);

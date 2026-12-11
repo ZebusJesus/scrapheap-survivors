@@ -41,7 +41,7 @@ To play with friends over the internet, the server has to be somewhere they can 
 | Medium | 18×18 | 🔋 → ⚙️ → 📡 Antenna → 🧠 |
 | Large | 22×22 | 🔋 → ⚙️ → 📡 → 💡 Light Bulb → 🧠 |
 
-Then pick how dangerous the junkyard is. This is separate from how clever the bots are:
+Then pick a yard from the pictures. Every yard of that size is shown, each with a badge saying how dangerous it is:
 
 | Map difficulty | What's in the yard |
 |---|---|
@@ -49,7 +49,7 @@ Then pick how dangerous the junkyard is. This is separate from how clever the bo
 | Normal (Hazardous) | Adds a few pushers, tesla coils and acid pools |
 | Hard (Deadly) | Every hazard: pushers, crushers, tesla coils, acid, oil slicks, teleporters and more lasers |
 
-Pick a premade yard of that size and difficulty, or pick **🎲 Random junkyard** (built to match the difficulty) and press **Reroll** until you like the look of one:
+There's also a **🎲 Random** yard for each difficulty: press **Reroll** until you like the look of one. **👁 Look at the whole yard** hides the menu so you can see the full board (press **Back to the menu**, or click anywhere, to return).
 
 | Size | Easy | Normal | Hard |
 |---|---|---|---|

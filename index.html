@@ -77,6 +77,8 @@
 
       <!-- Start screen: story + difficulty. Shown on top of the board. -->
       <div id="start-screen" class="overlay">
+        <!-- Shown while "Look at the whole yard" has the panel hidden. -->
+        <button id="peek-back" type="button" class="primary peek-back">↩ Back to the menu</button>
         <div class="overlay-box">
           <h2>Scrapheap Survivors</h2>
           <!-- Two columns when there's room: the story and Solo/Online on the
@@ -120,11 +122,6 @@
           <fieldset class="choice">
             <legend>How big a junkyard?</legend>
             <div id="size-options" class="size-options"></div>
-          </fieldset>
-          <fieldset class="choice">
-            <legend>How dangerous a junkyard?</legend>
-            <div id="map-difficulty-options" class="size-options"></div>
-            <p id="map-difficulty-info" class="map-info"></p>
           </fieldset>
           <fieldset class="choice">
             <legend>Which junkyard?</legend>

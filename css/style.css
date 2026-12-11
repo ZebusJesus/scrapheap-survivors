@@ -894,9 +894,7 @@ body[data-reduced-motion="true"] *::after {
    shows its description. */
 @media (max-height: 860px) {
   #difficulty-options small,
-  #map-difficulty-options small,
-  #difficulty-info,
-  #map-difficulty-info { display: none; }
+  #difficulty-info { display: none; }
   .overlay-box .size-option span { padding: 5px 4px; }
 }
 
@@ -931,6 +929,22 @@ body[data-reduced-motion="true"] *::after {
 }
 
 .yard-card:hover { background: #352b23; }
+.yard-card { position: relative; }
+
+/* Easy / Normal / Hard, in the corner of each picture. */
+.yard-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #1a1410;
+}
+.yard-badge.easy { background: #7ee08a; }
+.yard-badge.normal { background: #f2c14e; }
+.yard-badge.hard { background: #ff6b5b; }
 .yard-card[aria-checked="true"] { border-color: var(--accent); background: #3a2e22; }
 .settings-group:disabled .yard-card { cursor: not-allowed; opacity: 0.75; }
 .settings-group:disabled .yard-card[aria-checked="true"] { opacity: 1; }
@@ -955,17 +969,14 @@ body[data-reduced-motion="true"] *::after {
 /* Peeking at the whole yard: the panel steps aside until the next click. */
 #start-screen.peeking { background: none; cursor: zoom-out; }
 #start-screen.peeking .overlay-box { display: none; }
-#start-screen.peeking::after {
-  content: "Click or tap anywhere to go back";
+.peek-back { display: none; }
+#start-screen.peeking .peek-back {
+  display: block;
   position: absolute;
-  bottom: 14px;
+  bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 6px 12px;
-  border-radius: 6px;
-  background: rgba(20, 16, 12, 0.85);
-  color: var(--text);
-  font-size: 0.85rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
 }
 
 /* When the board is wide enough, the start panel uses two columns: the
