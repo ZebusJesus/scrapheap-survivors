@@ -8,8 +8,7 @@
 </head>
 <body>
   <header>
-    <h1>Scrapheap Survivors</h1>
-    <p class="subtitle">Little robots. One big junkyard. Scavenge to survive.</p>
+    <h1 title="Little robots. One big junkyard. Scavenge to survive.">Scrapheap Survivors</h1>
     <details class="help-pop">
       <summary>❓ How to play</summary>
       <div class="help-body">
@@ -27,6 +26,14 @@
           <li>End a round on a <strong>repair station</strong> (green cross) to repair 1 damage, or press <strong>💤 Shut down</strong> to sit a round out and repair 2.</li>
           <li>Sink in sludge and you're sent back to the start. 10 damage or the edge rebuilds you at your last part. You have 3 lives.</li>
         </ul>
+      </div>
+    </details>
+    <!-- The game log: everything that happened, newest first. Kept out of the
+         way so the junkyard gets the room; a dot shows when there's news. -->
+    <details id="log-pop" class="help-pop log-pop">
+      <summary>📜 Log<span id="log-dot" class="log-dot" hidden></span></summary>
+      <div class="help-body log-body">
+        <ol id="log"></ol>
       </div>
     </details>
     <!-- Music: mute button (or press M) and a volume slider. -->
@@ -61,6 +68,8 @@
 
   <main>
     <div class="board-wrap">
+      <!-- The frame is the board's size on screen; the overlays cover it. -->
+      <div class="board-frame">
       <!-- The whole junkyard is drawn with JavaScript onto this canvas. -->
       <canvas id="board" width="600" height="600"></canvas>
 
@@ -144,6 +153,7 @@
           <button id="play-again" type="button" class="primary">Play again</button>
         </div>
       </div>
+      </div>
     </div>
 
     <div class="side">
@@ -189,16 +199,10 @@
         <ul id="owned" class="owned"></ul>
       </section>
 
-      <div class="status-row">
-        <section class="box">
-          <h2>Junkbots · round <span id="round">0</span></h2>
-          <ul id="robots" class="robots"></ul>
-        </section>
-        <section class="box">
-          <h2>Log</h2>
-          <ol id="log"></ol>
-        </section>
-      </div>
+      <section class="box">
+        <h2>Junkbots · round <span id="round">0</span></h2>
+        <ul id="robots" class="robots"></ul>
+      </section>
     </div>
   </main>
 

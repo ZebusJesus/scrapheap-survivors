@@ -35,9 +35,9 @@ To play with friends over the internet, the server has to be somewhere they can 
 
 | Size | Board | Parts to collect |
 |---|---|---|
-| Small | 10×10 | 🔋 Battery → ⚙️ Gearbox → 🧠 Brain Chip |
-| Medium | 12×12 | 🔋 → ⚙️ → 📡 Antenna → 🧠 |
-| Large | 16×16 | 🔋 → ⚙️ → 📡 → 💡 Light Bulb → 🧠 |
+| Small | 14×14 | 🔋 Battery → ⚙️ Gearbox → 🧠 Brain Chip |
+| Medium | 18×18 | 🔋 → ⚙️ → 📡 Antenna → 🧠 |
+| Large | 22×22 | 🔋 → ⚙️ → 📡 → 💡 Light Bulb → 🧠 |
 
 Each size has two premade yards, or pick **🎲 Random junkyard** and press **Reroll** until you like the look of one:
 
