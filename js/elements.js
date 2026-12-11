@@ -159,7 +159,7 @@ function* fireLasers(game) {
     fire(laser.x, laser.y, laser.dir, true, "#ff3b3b", false);
   }
   for (const robot of robots) {
-    if (robot.destroyed) continue;
+    if (robot.destroyed || robot.shutDown) continue; // shut down: laser's off too
     const power = robot.has("doubleLaser") ? 2 : 1;
     fire(robot.x, robot.y, robot.dir, false, robot.color, true, power);
     if (robot.has("rearLaser")) fire(robot.x, robot.y, uTurn(robot.dir), false, robot.color, true, power);

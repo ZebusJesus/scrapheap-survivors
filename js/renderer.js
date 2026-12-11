@@ -21,6 +21,8 @@ const COLORS = {
   gear: "#7d7468",
   charger: "#1f6f78",
   chargerGlow: "#5ff2ff",
+  repair: "#2d5a34",
+  repairGlow: "#7ee08a",
   laser: "#ff3b3b",
 };
 
@@ -128,6 +130,7 @@ export class Renderer {
       if (view.alpha < 0.01) continue;
       if (robot === this.activeRobot) this.drawHighlight(robot, view);
       this.drawRobot(robot, view);
+      if (robot.shutDown) this.drawShutDown(robot, view);
       this.drawRobotFeedback(robot, view, dt);
     }
     this.drawBeams();
@@ -285,6 +288,7 @@ export class Renderer {
       destroy: ["#e04848", "#ff9a55"],
       respawn: ["#5ff2ff", "#ffffff"],
       purchase: ["#f0a23a", "#fff4c7"],
+      repair: ["#7ee08a", "#ffffff"],
     };
     const colors = palette[kind] ?? palette.collect;
     const count = this.reducedMotion ? 5 : (kind === "destroy" ? 22 : 14);
@@ -328,6 +332,11 @@ export class Renderer {
   respawnRobot(robot) {
     this.burst(robot, "respawn");
     this.feedbackRobot(robot, "respawn", "#5ff2ff");
+  }
+
+  repair(robot) {
+    this.burst(robot, "repair");
+    this.feedbackRobot(robot, "repair", COLORS.repairGlow);
   }
 
   purchase(robot) {
@@ -382,6 +391,29 @@ export class Renderer {
   }
 
   // --- Robots ---
+
+  // A shut-down robot snoozes: little Zs drift up from it.
+  drawShutDown(robot, view) {
+    const { ctx } = this;
+    const cx = (view.x + 0.5) * TILE_SIZE;
+    const cy = (view.y + 0.5) * TILE_SIZE;
+    ctx.save();
+    ctx.fillStyle = "#cfe8ff";
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
+    ctx.lineWidth = 3;
+    ctx.textAlign = "center";
+    for (let i = 0; i < 3; i++) {
+      // Each Z rises and fades, one after another (still, with reduced motion).
+      const t = this.reducedMotion ? i / 3 : (this.time * 0.6 + i / 3) % 1;
+      ctx.globalAlpha = view.alpha * (1 - t);
+      ctx.font = `bold ${12 + i * 4}px sans-serif`;
+      const x = cx + 8 + t * 10;
+      const y = cy - 10 - t * 18;
+      ctx.strokeText("z", x, y);
+      ctx.fillText("z", x, y);
+    }
+    ctx.restore();
+  }
 
   // A glowing ring under the robot whose card is being played.
   drawHighlight(robot, view) {
@@ -533,6 +565,8 @@ export class Renderer {
 
         if (board.isCharger(x, y)) this.drawCharger(px, py);
 
+        if (board.isRepairStation(x, y)) this.drawRepairStation(px, py);
+
         const cp = board.checkpointAt(x, y);
         if (cp) this.drawPart(px, py, cp);
       }
@@ -637,6 +671,44 @@ export class Renderer {
       ctx.fillStyle = "#1a1410";
       ctx.fillText(String(number), bx, by + 0.5);
     }
+    ctx.restore();
+  }
+
+  // A repair station: a green plate with a glowing cross, and a spanner
+  // laid across it.
+  drawRepairStation(px, py) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 3);
+    ctx.save();
+    ctx.fillStyle = COLORS.repair;
+    roundRect(ctx, px + 5, py + 5, TILE_SIZE - 10, TILE_SIZE - 10, 6);
+    ctx.fill();
+    ctx.strokeStyle = COLORS.repairGlow;
+    ctx.globalAlpha = 0.4 + pulse * 0.6;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // The cross.
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = COLORS.repairGlow;
+    ctx.shadowBlur = 6 + pulse * 8;
+    ctx.fillStyle = COLORS.repairGlow;
+    ctx.fillRect(px + c - 4, py + 12, 8, TILE_SIZE - 24);
+    ctx.fillRect(px + 12, py + c - 4, TILE_SIZE - 24, 8);
+
+    // A little spanner in the corner, so it reads as "repairs".
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#d9dde2";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(px + TILE_SIZE - 19, py + TILE_SIZE - 19);
+    ctx.lineTo(px + TILE_SIZE - 11, py + TILE_SIZE - 11);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(px + TILE_SIZE - 21, py + TILE_SIZE - 21, 3.5, Math.PI * 0.75, Math.PI * 2.25);
+    ctx.stroke();
     ctx.restore();
   }
 

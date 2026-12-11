@@ -109,6 +109,10 @@ export class Board {
     return this.tileAt(x, y) === TILE.CHARGER;
   }
 
+  isRepairStation(x, y) {
+    return this.tileAt(x, y) === TILE.REPAIR;
+  }
+
   hasWall(x, y, dir) {
     return this.walls.has(wallKey(x, y, dir));
   }

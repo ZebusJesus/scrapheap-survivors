@@ -6,6 +6,7 @@
 //   2. sludge pits, in little clusters
 //   3. conveyor belt runs, some with a corner, some express
 //   4. gears, charging pads, junk walls and lasers
+//   5. repair stations
 // Then it CHECKS the result: every robot must be able to drive to every part
 // without hovering over sludge. If not, it throws the yard away and tries
 // again. "Generate, then test" is much simpler than trying to make a
@@ -175,6 +176,19 @@ function buildYard(size, rand) {
     if (fires === 3) { x = w - 1; y = int(openRows); }
     if (grid[y][x] !== "." || lasers.some((l) => l.x === x && l.y === y)) continue;
     lasers.push({ x, y, fires: SIDES[fires] });
+  }
+
+  // 7. Repair stations: 1 in a small yard, 2 in bigger ones, not right
+  // next to a part or on a laser. (They come last so a seed still builds
+  // the same junkyard it did before stations existed, plus the stations.)
+  const stations = size.parts >= 4 ? 2 : 1;
+  for (let i = 0, t = 0; i < stations && t < 100; t++) {
+    const c = randomFree();
+    if (!c) break;
+    if (parts.some((p) => Math.abs(p.x - c.x) + Math.abs(p.y - c.y) <= 2)) continue;
+    if (lasers.some((l) => l.x === c.x && l.y === c.y)) continue;
+    grid[c.y][c.x] = "+";
+    i++;
   }
 
   return { map: grid.map((row) => row.join("")), walls, lasers, starts };

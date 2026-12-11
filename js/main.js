@@ -60,7 +60,9 @@ const ui = new ProgramUI({
   registersEl: $("registers"),
   runBtn: $("run-btn"),
   clearBtn: $("clear-btn"),
+  shutdownBtn: $("shutdown-btn"),
   onRun: submitProgram,
+  onShutdown: shutDown,
 });
 
 const shop = new ShopUI({
@@ -516,6 +518,15 @@ function submitProgram() {
   startCountdown(null);
 }
 
+// Shut down for this round instead of running a program.
+function shutDown() {
+  connection.send({ type: "shutdown" });
+  ui.setEnabled(false);
+  shop.setEnabled(false);
+  startCountdown(null);
+  setHudStatus("Shutting down · repairs at the end of the round", "repair");
+}
+
 // Online: who are we waiting for? (Solo, the bots are always ready.)
 let waitingFor = [];
 function onWaiting(msg) {
@@ -577,6 +588,7 @@ function applyRobots(states) {
     Object.assign(robot, {
       x: s.x, y: s.y, dir: s.dir, damage: s.damage, lives: s.lives, out: s.out,
       destroyed: s.destroyed, power: s.power, nextCheckpoint: s.nextCheckpoint, armourUsed: s.armourUsed,
+      shutDown: Boolean(s.shutDown),
     });
     robot.upgrades = new Set(s.upgrades);
   });
@@ -626,6 +638,7 @@ function onEvent(msg) {
     if (kind === "part") setHudStatus(event.text, "part");
     else if (kind === "damage") setHudStatus(event.text, "damage");
     else if (kind === "charge") setHudStatus(event.text, "charge");
+    else if (kind === "repair") setHudStatus(event.text, "repair");
     handleTextFeedback(event.text);
   }
   if (event.type === "belts") {
@@ -836,6 +849,9 @@ function handleTextFeedback(text) {
   } else if (kind === "purchase") {
     music.effect("purchase");
     renderer.purchase(robot);
+  } else if (kind === "repair" && robot && !/shuts down/.test(text)) {
+    music.effect("repair");
+    renderer.repair(robot);
   } else if (kind === "respawn") {
     music.effect("respawn");
     renderer.respawnRobot(robot);
@@ -847,7 +863,7 @@ function setHudStatus(text, feedback = "") {
   const hud = $("round-hud");
   $("hud-status").textContent = text;
   clearTimeout(hudFeedbackTimer);
-  hud.classList.remove("feedback-part", "feedback-damage", "feedback-charge", "feedback-win", "feedback-belt", "feedback-gear", "feedback-push", "feedback-purchase", "feedback-respawn");
+  hud.classList.remove("feedback-part", "feedback-damage", "feedback-charge", "feedback-win", "feedback-belt", "feedback-gear", "feedback-push", "feedback-purchase", "feedback-respawn", "feedback-repair");
   if (feedback) {
     hud.classList.add(`feedback-${feedback}`);
     hudFeedbackTimer = setTimeout(() => hud.classList.remove(`feedback-${feedback}`), 900);
@@ -886,6 +902,7 @@ function updateStatus() {
       // Where a robot is and which way it faces you can see on the board,
       // so only say so when it's NOT on the board.
       let state = "";
+      if (robot.shutDown) state = " · 💤 shut down";
       if (robot.destroyed) state = " · wrecked";
       if (robot.out) state = " · out of the game";
       const hearts = "♥".repeat(robot.lives) + "♡".repeat(STARTING_LIVES - robot.lives);
