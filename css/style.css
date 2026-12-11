@@ -899,3 +899,86 @@ body[data-reduced-motion="true"] *::after {
   #map-difficulty-info { display: none; }
   .overlay-box .size-option span { padding: 5px 4px; }
 }
+
+/* --- Yard gallery (issue #32): a picture of each junkyard to pick from --- */
+.yard-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.yard-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1.15;
+  color: var(--text);
+  background: #2a231d;
+  border: 2px solid #5a4a3a;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.yard-card img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  display: block;
+}
+
+.yard-card:hover { background: #352b23; }
+.yard-card[aria-checked="true"] { border-color: var(--accent); background: #3a2e22; }
+.settings-group:disabled .yard-card { cursor: not-allowed; opacity: 0.75; }
+.settings-group:disabled .yard-card[aria-checked="true"] { opacity: 1; }
+
+.map-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+.map-info-row .map-info { margin: 0; }
+#reroll-btn[hidden] { display: none; }
+
+.start-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Peeking at the whole yard: the panel steps aside until the next click. */
+#start-screen.peeking { background: none; cursor: zoom-out; }
+#start-screen.peeking .overlay-box { display: none; }
+#start-screen.peeking::after {
+  content: "Click or tap anywhere to go back";
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: rgba(20, 16, 12, 0.85);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+/* When the board is wide enough, the start panel uses two columns: the
+   story and Solo/Online on the left, the junkyard settings on the right.
+   That keeps "Start scavenging" on screen on a laptop. */
+#start-screen { container-type: inline-size; }
+@container (min-width: 600px) {
+  #start-screen .overlay-box {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    column-gap: 18px;
+    max-width: 760px;
+    align-items: start;
+  }
+  #start-screen .overlay-box h2 { grid-column: 1 / -1; }
+}

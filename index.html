@@ -79,6 +79,9 @@
       <div id="start-screen" class="overlay">
         <div class="overlay-box">
           <h2>Scrapheap Survivors</h2>
+          <!-- Two columns when there's room: the story and Solo/Online on the
+               left, the junkyard settings on the right. -->
+          <div class="start-intro">
           <!-- Solo: you against three bots. Online: play friends, with bots in any empty seats. -->
           <div class="mode-tabs" role="tablist">
             <button id="tab-solo" type="button" role="tab" class="tab">🤖 Solo</button>
@@ -110,6 +113,8 @@
             <p id="online-status" class="map-info"></p>
           </div>
 
+          </div>
+          <div class="start-settings">
           <!-- Disabled for online guests: only the game's creator picks. -->
           <fieldset id="game-settings" class="settings-group">
           <fieldset class="choice">
@@ -123,11 +128,14 @@
           </fieldset>
           <fieldset class="choice">
             <legend>Which junkyard?</legend>
-            <div class="map-row">
-              <select id="map-select"></select>
+            <!-- A picture of every yard to choose from. The (hidden) select
+                 underneath remembers which one is picked. -->
+            <div id="yard-gallery" class="yard-gallery" role="radiogroup" aria-label="Junkyards"></div>
+            <select id="map-select" hidden></select>
+            <p class="map-info-row">
+              <span id="map-info" class="map-info"></span>
               <button id="reroll-btn" type="button" title="Build a different random junkyard">🎲 Reroll</button>
-            </div>
-            <p id="map-info" class="map-info"></p>
+            </p>
           </fieldset>
           <fieldset class="choice">
             <legend>How clever are the other junkbots?</legend>
@@ -135,7 +143,11 @@
             <p id="difficulty-info" class="map-info"></p>
           </fieldset>
           </fieldset>
-          <button id="start-btn" type="button" class="primary">Start scavenging</button>
+          <div class="start-row">
+            <button id="peek-btn" type="button" title="Hide this panel to see the whole junkyard">👁 Look at the whole yard</button>
+            <button id="start-btn" type="button" class="primary">Start scavenging</button>
+          </div>
+          </div>
         </div>
       </div>
 

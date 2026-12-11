@@ -265,7 +265,91 @@ function fillMapList(selected = localStorage.getItem("map")) {
   options.push(new Option("🎲 Random junkyard", "random"));
   mapSelectEl.replaceChildren(...options);
   if (options.some((o) => o.value === selected)) mapSelectEl.value = selected;
+  fillGallery();
 }
+
+// --- The yard gallery: a little picture of each yard to pick from ----------
+//
+// Each picture is drawn by the game's own Renderer onto a spare canvas, then
+// kept as an image, so it's only drawn once per yard (and per random seed).
+
+const galleryEl = $("yard-gallery");
+const thumbCache = new Map(); // "id" or "random:size:difficulty:seed" -> image URL
+let thumbRenderer = null;
+
+function yardPicture(level) {
+  const key = level.id === "random" ? `random:${level.size}:${level.difficulty}:${level.seed}` : level.id;
+  if (!thumbCache.has(key)) {
+    thumbRenderer ??= new Renderer(document.createElement("canvas"));
+    const { canvas } = thumbRenderer;
+    thumbRenderer.setReducedMotion(true);
+    thumbRenderer.setBoard(new Board(level));
+    thumbRenderer.draw([], 0);
+    // Shrink it: a picture a few hundred pixels wide is plenty.
+    const small = document.createElement("canvas");
+    small.width = 220;
+    small.height = Math.round((220 * canvas.height) / canvas.width);
+    small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
+    thumbCache.set(key, small.toDataURL());
+  }
+  return thumbCache.get(key);
+}
+
+// One card per option in the (hidden) map list. Picking a card picks that
+// option, exactly as if the list had been used.
+function fillGallery() {
+  galleryEl.replaceChildren(
+    ...[...mapSelectEl.options].map((option) => {
+      const level = option.value === "random"
+        ? generateLevel(chosenSize, randomYardSeed, chosenMapDifficulty)
+        : LEVELS.find((l) => l.id === option.value);
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "yard-card";
+      card.dataset.map = option.value;
+      card.setAttribute("role", "radio");
+      card.setAttribute("aria-checked", String(option.value === mapSelectEl.value));
+      const img = document.createElement("img");
+      img.src = yardPicture(level);
+      img.alt = "";
+      const name = document.createElement("span");
+      name.textContent = option.value === "random" ? "🎲 Random" : option.textContent;
+      card.append(img, name);
+      return card;
+    })
+  );
+}
+
+galleryEl.addEventListener("click", (e) => {
+  const card = e.target.closest(".yard-card");
+  if (!card || card.disabled || card.dataset.map === mapSelectEl.value) return;
+  mapSelectEl.value = card.dataset.map;
+  mapSelectEl.dispatchEvent(new Event("change"));
+});
+
+// Show which card is picked, without redrawing the pictures.
+function markChosenYard() {
+  for (const card of galleryEl.children) {
+    card.setAttribute("aria-checked", String(card.dataset.map === mapSelectEl.value));
+  }
+}
+
+// "Look at the whole yard": hide the start panel to show the full preview
+// behind it. Any click, tap or key brings the panel back.
+$("peek-btn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  startScreenEl.classList.add("peeking");
+  const back = (ev) => {
+    ev.preventDefault?.();
+    startScreenEl.classList.remove("peeking");
+    window.removeEventListener("pointerdown", back, true);
+    window.removeEventListener("keydown", back, true);
+  };
+  setTimeout(() => {
+    window.addEventListener("pointerdown", back, true);
+    window.addEventListener("keydown", back, true);
+  });
+});
 
 mapSelectEl.addEventListener("change", () => {
   localStorage.setItem("map", mapSelectEl.value);
@@ -274,6 +358,7 @@ mapSelectEl.addEventListener("change", () => {
 
 rerollBtn.addEventListener("click", () => {
   randomYardSeed = randomSeed();
+  fillGallery();
   settingsChanged();
 });
 
@@ -323,6 +408,7 @@ function chosenLevel() {
 
 function showPreview(level) {
   previewLevel = level;
+  markChosenYard();
   const board = new Board(level);
   renderer.setBoard(board);
   rerollBtn.hidden = mapSelectEl.value !== "random";
@@ -340,6 +426,7 @@ function showSettings(settings, level) {
   showMapDifficultyInfo();
   fillMapList(settings.map);
   randomYardSeed = settings.seed;
+  fillGallery();
   difficultyOptionsEl.querySelector(`input[value="${settings.difficulty}"]`).checked = true;
   showDifficultyInfo();
   showPreview(level);
