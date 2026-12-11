@@ -355,9 +355,9 @@ const SLIDES = [
           <p>Bots fill any empty seats, and the game's creator picks the junkyard.</p>
         </div>
       </div>
-      <p>Choose a junkyard size (small, medium or large), how dangerous it is
-      (Easy yards have none of the nastier hazards), a hand-made yard or a
-      random one, and press <strong>Start scavenging</strong>.</p>`,
+      <p>Choose a junkyard size (small, medium or large), then pick a yard from
+      the pictures. Each says how dangerous it is: Easy yards have none of the
+      nastier hazards. Or pick a random one, and press <strong>Start scavenging</strong>.</p>`,
   },
   {
     title: "Ready to scavenge!",
