@@ -231,6 +231,11 @@ function scoreResult(state, robot, game, settings) {
     score -= damageCost(Math.max(0, me.damage - stationRepair(board, me))) * settings.carefulness;
   }
   score += (me.power - robot.power) * 0.15 * CARD;
+  // Upgrades eaten by acid (scrapping to block a laser only happens for real,
+  // never in a bot's head).
+  for (const id of robot.upgrades) {
+    if (!me.upgrades.has(id)) score -= UPGRADES[id].value * 0.25 * CARD * settings.carefulness;
+  }
   score -= state.risk * CARD * settings.carefulness;
 
   // Aggression: knocking rivals about, wrecking them, and above all holding
@@ -320,7 +325,7 @@ function buildRouteMap(board, part, hover, gyro) {
 
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x < board.width; x++) {
-      if (board.isPit(x, y) && !hover) continue;
+      if ((board.isPit(x, y) && !hover) || board.isTesla(x, y)) continue;
       for (let dir = 0; dir < 4; dir++) {
         const from = stateIndex(board, { x, y, dir });
         for (const card of cardsByType) {
@@ -343,18 +348,39 @@ function buildRouteMap(board, part, hover, gyro) {
     }
   }
 
-  for (let i = 0; i < queue.length; i++) {
-    const state = queue[i];
-    for (const prev of cameFrom[state]) {
-      if (cost[prev] === Infinity) {
-        cost[prev] = cost[state] + 1;
-        queue.push(prev);
+  // Search outwards from the part, cheapest first. Every card costs 1, and
+  // ending a register on a hazard (acid, a tesla coil's ring, a crusher)
+  // costs a little more, so routes steer round them when there's a way.
+  // Costs are small whole numbers, so a list of "buckets", one per cost,
+  // works as the priority queue.
+  const buckets = [[], queue];
+  for (let c = 1; c < buckets.length; c++) {
+    for (const state of buckets[c] ?? []) {
+      if (cost[state] !== c) continue; // already reached more cheaply
+      const square = Math.floor(state / 4);
+      const step = 1 + hazardCost(board, square % board.width, Math.floor(square / board.width), hover);
+      for (const prev of cameFrom[state]) {
+        const total = c + step;
+        if (total < cost[prev]) {
+          cost[prev] = total;
+          (buckets[total] ??= []).push(prev);
+        }
       }
     }
   }
   // Standing on the part already counts as nothing left to do.
   for (let dir = 0; dir < 4; dir++) cost[stateIndex(board, { ...target, dir })] = 0;
   return cost;
+}
+
+// Extra cards' worth of "cost" for ending a register on (x, y): hazards
+// that hurt (or eat upgrades) there.
+function hazardCost(board, x, y, hover) {
+  let extra = 0;
+  if (board.isAcid(x, y) && !hover) extra++;
+  if (board.inTeslaRange(x, y)) extra++;
+  if (board.crusherAt(x, y)) extra++;
+  return extra;
 }
 
 // --- Shopping ---------------------------------------------------------------

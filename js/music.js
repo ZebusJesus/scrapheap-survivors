@@ -120,6 +120,21 @@ export class ChipTune {
         [330, 440, 554].forEach((freq, i) =>
           this.tone("triangle", freq, time + i * 0.06, 0.1, 0.05));
         break;
+      case "crush":
+        this.noiseHit(time, 0.18, 0.2, "lowpass", 400);
+        this.tone("square", 60, time, 0.18, 0.12);
+        break;
+      case "zap":
+        this.tone("sawtooth", 1200, time, 0.05, 0.06);
+        this.noiseHit(time + 0.03, 0.12, 0.12, "highpass", 2500);
+        break;
+      case "teleport":
+        [880, 660, 440, 880].forEach((freq, i) =>
+          this.tone("sine", freq, time + i * 0.045, 0.07, 0.06));
+        break;
+      case "acid":
+        this.noiseHit(time, 0.25, 0.09, "bandpass", 1800);
+        break;
       case "win":
         [392, 523, 659, 784].forEach((freq, i) =>
           this.tone(pulse, freq, time + i * 0.11, 0.18, 0.075));

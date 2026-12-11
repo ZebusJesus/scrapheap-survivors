@@ -1,19 +1,153 @@
 // Board elements: the junkyard acting on robots after every register.
-// Order:  express belts → all belts → gears → lasers  (then parts and
-// chargers, which engine.js handles).
+// Order:  express belts → all belts → pushers → gears → teleporters →
+//         crushers → lasers → tesla coils → acid
+// (then parts and chargers, which engine.js handles). Things that MOVE
+// robots go first, so the hazards that HURT them hit where they end up.
 //
 // Like engine.js these are generators: they yield events so main.js can
 // animate each phase.
 
-import { DX, DY, turnLeft, turnRight, uTurn } from "./constants.js";
-import { robotAt, rotateRobot, fallsIntoPit, damageRobot } from "./robot.js";
+import { DX, DY, turnLeft, turnRight, uTurn, TESLA_DAMAGE, CRUSHER_DAMAGE, ACID_DAMAGE } from "./constants.js";
+import { robotAt, rotateRobot, fallsIntoPit, damageRobot, moveOneSquare } from "./robot.js";
 import { UPGRADES } from "./upgrades.js";
 
-export function* runBoardElements(game) {
+// `register` is 0-4; pushers and crushers only act on some registers.
+export function* runBoardElements(game, register = 0) {
   yield* runConveyors(game, true);  // express belts move first...
   yield* runConveyors(game, false); // ...then every belt (express ones again)
+  yield* runPushers(game, register);
   yield* runGears(game);
+  yield* runTeleporters(game);
+  yield* runCrushers(game, register);
   yield* fireLasers(game);
+  yield* zapTeslaCoils(game);
+  yield* runAcid(game);
+}
+
+// Does a pusher or crusher act on this register? Levels number registers
+// 1-5, like the cards on screen; the engine counts 0-4.
+export function actsOn(hazard, register) {
+  return hazard.on.includes(register + 1);
+}
+
+// --- Pushers --------------------------------------------------------------
+//
+// A pusher that fires shoves the robot in front of it one square, just like
+// being pushed by another robot: it can shove a whole line of robots, into a
+// pit or off the edge. Magnet Boots hold a robot in place.
+function* runPushers(game, register) {
+  const { board, robots } = game;
+  const fired = board.pushers.filter((p) => actsOn(p, register));
+  const targets = fired
+    .map((p) => ({ pusher: p, robot: robotAt(robots, p.x, p.y) }))
+    .filter((t) => t.robot);
+  if (targets.length === 0) return;
+  yield { type: "pushers", pushers: fired.map(({ x, y, side }) => ({ x, y, side })) };
+  for (const { pusher, robot } of targets) {
+    if (robot.destroyed || robot.x !== pusher.x || robot.y !== pusher.y) continue;
+    if (robot.has("magnets")) {
+      yield { type: "message", text: `A pusher strains against ${robot.name}'s Magnet Boots.` };
+      continue;
+    }
+    yield { type: "message", text: `A pusher shoves ${robot.name}!` };
+    const result = moveOneSquare(robot, pusher.dir, board, robots, { ram: false });
+    for (const text of result.messages) yield { type: "message", text };
+    if (!result.blocked) yield { type: "step", robot };
+  }
+}
+
+// --- Teleporters ----------------------------------------------------------
+//
+// A robot that ARRIVES on a pad during a register pops out on its partner
+// pad, still facing the same way. (One that just stays on a pad doesn't, or
+// it would bounce back and forth.) If someone is standing on the partner
+// pad, the teleporter fizzles, unless they're teleporting too: then the two
+// swap places.
+function* runTeleporters(game) {
+  const { board, robots } = game;
+  const plans = new Map(); // robot -> where it's going
+  for (const robot of robots) {
+    if (robot.destroyed) continue;
+    const stayed = robot.registerStart && robot.registerStart.x === robot.x && robot.registerStart.y === robot.y;
+    const to = board.teleportFrom(robot.x, robot.y);
+    if (to && !stayed) plans.set(robot, to);
+  }
+  const going = [];
+  for (const [robot, to] of plans) {
+    const blocker = robotAt(robots, to.x, to.y);
+    if (blocker && !plans.has(blocker)) {
+      yield { type: "message", text: `${robot.name}'s teleporter fizzles: ${blocker.name} is on the other pad.` };
+    } else {
+      going.push([robot, to]);
+    }
+  }
+  for (const [robot, to] of going) {
+    robot.x = to.x;
+    robot.y = to.y;
+    yield { type: "teleport", robot };
+    yield { type: "message", text: `${robot.name} teleports across the yard!` };
+  }
+}
+
+// --- Crushers -------------------------------------------------------------
+function* runCrushers(game, register) {
+  const { board, robots } = game;
+  const fired = board.crushers.filter((c) => actsOn(c, register));
+  const hit = fired.map((c) => robotAt(robots, c.x, c.y)).filter(Boolean);
+  if (hit.length === 0) return;
+  yield { type: "crushers", crushers: fired.map(({ x, y }) => ({ x, y })) };
+  for (const robot of hit) {
+    yield { type: "message", text: `A crusher slams down on ${robot.name}!` };
+    for (const text of damageRobot(robot, CRUSHER_DAMAGE, "a crusher")) yield { type: "message", text };
+  }
+}
+
+// --- Tesla coils ----------------------------------------------------------
+//
+// Every robot in the 8 squares around a coil gets zapped, even through junk
+// piles. Next to two coils? Zapped twice.
+function* zapTeslaCoils(game) {
+  const { board, robots } = game;
+  if (board.teslaCoils.length === 0) return;
+  const zaps = [];
+  const hits = new Map(); // robot -> damage
+  for (const coil of board.teslaCoils) {
+    for (const robot of robots) {
+      if (robot.destroyed) continue;
+      if (Math.max(Math.abs(coil.x - robot.x), Math.abs(coil.y - robot.y)) !== 1) continue;
+      zaps.push({ from: { x: coil.x, y: coil.y }, to: { x: robot.x, y: robot.y } });
+      hits.set(robot, (hits.get(robot) ?? 0) + TESLA_DAMAGE);
+    }
+  }
+  if (zaps.length === 0) return;
+  yield { type: "tesla", zaps };
+  for (const [robot, damage] of hits) {
+    yield { type: "message", text: `A tesla coil zaps ${robot.name}!` };
+    for (const text of damageRobot(robot, damage, "a tesla coil")) yield { type: "message", text };
+  }
+}
+
+// --- Acid pools -----------------------------------------------------------
+//
+// Acid eats one of the robot's upgrades (a random one). A robot with no
+// upgrades left takes damage instead. Hover Jets float over it.
+function* runAcid(game) {
+  const { board, robots } = game;
+  const random = game.random ?? Math.random;
+  for (const robot of robots) {
+    if (robot.destroyed || !board.isAcid(robot.x, robot.y) || robot.has("hover")) continue;
+    yield { type: "acid", robot };
+    if (robot.upgrades.size > 0) {
+      const owned = [...robot.upgrades];
+      const eaten = owned[Math.floor(random() * owned.length)];
+      robot.upgrades.delete(eaten);
+      const u = UPGRADES[eaten];
+      yield { type: "message", text: `Acid eats ${robot.name}'s ${u.icon} ${u.name}!` };
+    } else {
+      yield { type: "message", text: `Acid burns ${robot.name}!` };
+      for (const text of damageRobot(robot, ACID_DAMAGE, "acid")) yield { type: "message", text };
+    }
+  }
 }
 
 // --- Conveyor belts -------------------------------------------------------

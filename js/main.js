@@ -701,6 +701,29 @@ function onEvent(msg) {
     beamTimer = setTimeout(() => (renderer.beams = []), DELAYS.lasers); // beams only flash
     setHudStatus("Lasers firing", "damage");
   }
+  if (event.type === "pushers") {
+    music.effect("push");
+    renderer.firePushers(event.pushers);
+    setHudStatus("Pushers firing", "push");
+  }
+  if (event.type === "crushers") {
+    music.effect("crush");
+    renderer.slamCrushers(event.crushers);
+    setHudStatus("Crushers slamming", "damage");
+  }
+  if (event.type === "teleport") {
+    music.effect("teleport");
+    renderer.teleport(robot);
+  }
+  if (event.type === "tesla") {
+    music.effect("zap");
+    renderer.zap(event.zaps);
+    setHudStatus("Tesla coils zapping", "damage");
+  }
+  if (event.type === "acid") {
+    music.effect("acid");
+    setHudStatus(`${robot.name} is in the acid`, "damage");
+  }
   if (event.type === "charge") {
     music.effect("charge");
     renderer.sparks(robot);

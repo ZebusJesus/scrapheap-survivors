@@ -150,7 +150,7 @@ export function damageRobot(robot, amount, source) {
 // shoved into pits or off the board.
 //
 // Returns { blocked, messages }. Check each robot's .destroyed afterwards.
-export function moveOneSquare(mover, dir, board, robots) {
+export function moveOneSquare(mover, dir, board, robots, { ram = true } = {}) {
   // 1. Work out who is in the chain, and whether anything stops it.
   const chain = [mover];
   let x = mover.x;
@@ -189,7 +189,7 @@ export function moveOneSquare(mover, dir, board, robots) {
   }
 
   // 3. Ram Plate: robots you shove take a knock.
-  if (mover.has("ram")) {
+  if (ram && mover.has("ram")) {
     for (const pushed of chain.slice(1)) {
       if (!pushed.destroyed) messages.push(...damageRobot(pushed, 1, `${mover.name}'s Ram Plate`));
     }
@@ -209,7 +209,8 @@ export function respawnRobot(robot, board, robots) {
   // Read this BEFORE calling robot.respawn(), which clears destroyedBy.
   const { x: sx, y: sy } = robot.respawnPoint;
   const isFree = (x, y) =>
-    board.isOnBoard(x, y) && !board.isPit(x, y) && !robotAt(robots, x, y);
+    board.isOnBoard(x, y) && !board.isPit(x, y) && !board.isTesla(x, y) && !board.isAcid(x, y) &&
+    !robotAt(robots, x, y);
 
   for (let dist = 0; dist < board.width + board.height; dist++) {
     for (let dy = -dist; dy <= dist; dy++) {

@@ -72,6 +72,12 @@ Then pick how clever the other junkbots are:
 | Junk wall | Rusty bars and scrap pieces along a square edge | Blocks movement and robot pushing; a laser beam also stops at the wall |
 | Part / checkpoint | Glowing gold hexagonal plate with a part icon and numbered badge | A robot picks it up only when it matches the next part in order; that square also repairs 1 damage at round end and becomes the rebuild point for damage or edge destruction |
 | Laser | Dotted red warning path from a small red emitter; bright red beam when firing | Wall lasers and robot lasers stop at the first robot or wall and deal 1 damage; **Double Laser** gives your own laser 2 damage, while **Rear Laser** adds a backward shot |
+| Pusher | A striped piston on a junk wall, with small register numbers | On the registers shown (for example "2 4") it shoves a robot on its square one square away from the wall, just like a robot push: into pits or off the edge too. **Magnet Boots** hold you still |
+| Crusher | Yellow-and-black striped square with a hammer and register numbers | On the registers shown it slams down for 2 damage on a robot there |
+| Tesla coil | Copper coil with a glowing ball, inside a faint dashed blue ring | Fills its square, so robots can't drive in and lasers stop at it. After every register it zaps every robot in the 8 squares around it for 1 damage (2 coils, 2 damage) |
+| Acid pool | Bright green bubbling pool | Each register you end in it, it eats one of your upgrades at random; with no upgrades it deals 1 damage instead. **Hover Jets** float over it |
+| Oil slick | Black puddle with a rainbow sheen | Drive onto it with a move card and you skid 1 more square the same way (more oil, more skidding). **Hover Jets** float over it |
+| Teleporter pads | Swirling numbered rings in pairs of matching colours | Arrive on one during a register and you pop out of its partner, facing the same way. If someone is standing on the partner, it fizzles |
 | Damage | Shown in the robot status panel | Each damage point means 1 fewer card; at 5–9 damage registers lock, and 10 damage destroys the robot |
 | Pit / board edge | Sludge pit or the outside of the board | Falling off the edge or reaching 10 damage rebuilds at the last collected part; sinking in sludge rebuilds at the starting square |
 
@@ -88,10 +94,17 @@ After all robots have played a register, the junkyard acts, in this order:
 
 1. **Express belts** (gold) move robots 1 square.
 2. **All belts** (grey and gold) move robots 1 square, so express belts move 2 per register. Belt corners turn robots too.
-3. **Old gears** turn robots 90°: green arrow anticlockwise, red arrow clockwise.
-4. **Lasers** fire. Busted security lasers (dotted red lines) and every robot's forward laser hit the first robot in their path.
-5. **Charging pads** ⚡ give +1 power point to any robot standing on them.
-6. **Parts** are picked up if they're the one you need next.
+3. **Pushers** fire, if it's one of their registers.
+4. **Old gears** turn robots 90°: green arrow anticlockwise, red arrow clockwise.
+5. **Teleporter pads** send robots that arrived on them to the partner pad.
+6. **Crushers** slam down, if it's one of their registers.
+7. **Lasers** fire. Busted security lasers (dotted red lines) and every robot's forward laser hit the first robot in their path.
+8. **Tesla coils** zap every robot next to them.
+9. **Acid** eats an upgrade (or burns) any robot standing in it.
+10. **Charging pads** ⚡ give +1 power point to any robot standing on them.
+11. **Parts** are picked up if they're the one you need next.
+
+(Oil slicks act straight away, while a robot is driving.)
 
 **Scrap an upgrade to block a laser.** When a laser hits you and you own any upgrades, the game pauses and asks: scrap one upgrade to block the whole hit, or take the damage. It tells you what the damage would do (fewer cards, a locked register, or falling apart). Bots can do it too: Easy bots never think of it, Normal bots only do it to avoid falling apart, and Hard bots also do it to stop a register locking.
 
@@ -117,7 +130,7 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 | 💥 Double Laser | Weapon | ⚡4 | Your laser deals 2 damage |
 | 🔙 Rear Laser | Weapon | ⚡3 | You also fire backwards |
 | 🐏 Ram Plate | Weapon | ⚡2 | Robots you push take 1 damage |
-| 🚀 Hover Jets | Movement | ⚡5 | Float over sludge pits |
+| 🚀 Hover Jets | Movement | ⚡5 | Float over sludge pits, acid and oil slicks |
 | 🧭 Gyro Stabiliser | Movement | ⚡2 | Gears and belt corners don't turn you |
 | 💾 Extra Memory | Brains | ⚡4 | 1 extra card every round |
 | ⏱️ Overclock Chip | Brains | ⚡2 | +100 priority on every card |

@@ -29,6 +29,9 @@ export const TILE = {
   GEAR_RIGHT: "R", // turns robots 90° clockwise
   CHARGER: "P",    // charging pad: +1 power point after each register you end on it
   REPAIR: "+",     // repair station: repairs damage if you end the round on it
+  ACID: "A",       // acid pool: eats an upgrade (or deals 1 damage) each register you end in it
+  OIL: "~",        // oil slick: drive onto it and you slide 1 more square
+  TESLA: "T",      // tesla coil: solid; zaps every robot in the 8 squares around it
   // Parts to scavenge are the digits "1" to "9". See Board.checkpointAt().
 };
 
@@ -51,6 +54,9 @@ export const RESPAWN_DAMAGE = 2;  // rebuilt robots start with this much
 export const STARTING_LIVES = 3;  // destroyed this many times = out of the game
 export const STATION_REPAIR = 1;  // damage a repair station fixes at the end of a round
 export const SHUTDOWN_REPAIR = 2; // damage fixed by shutting down for a round
+export const TESLA_DAMAGE = 1;    // a tesla coil's zap
+export const CRUSHER_DAMAGE = 2;  // being under a crusher when it slams down
+export const ACID_DAMAGE = 1;     // acid with no upgrades left to eat
 
 // Power points pay for upgrades. Every robot earns this many each round
 // and keeps any it doesn't spend.

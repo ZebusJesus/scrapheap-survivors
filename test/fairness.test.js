@@ -6,9 +6,9 @@ import { startFairness, MAX_START_SPREAD } from "../js/fairness.js";
 import { GameHost, SEAT_COUNT, shuffle } from "../js/host.js";
 
 function assertFair(level) {
-  const { toPart1, spread, inBeam } = startFairness(level);
+  const { toPart1, spread, inDanger } = startFairness(level);
   assert.ok(spread <= MAX_START_SPREAD, `${level.name}: moves to part 1 from each start are ${toPart1.join("/")}`);
-  assert.equal(inBeam, false, `${level.name}: a start is in a laser beam`);
+  assert.equal(inDanger, false, `${level.name}: a start is in danger (laser, tesla coil, acid, pusher...)`);
   for (const s of level.starts) assert.equal(s.y, level.map.length - 1, `${level.name}: starts are on the bottom row`);
 }
 

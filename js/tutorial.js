@@ -6,6 +6,7 @@
 // Most slides show a tiny junkyard drawn by the game's own Renderer, with a
 // robot acting out the rule on a loop. Each scene is plain data:
 //   map / walls / lasers   a mini level, in the same format as levels.js
+//   (and pushers, crushers, teleporters)
 //   robots                 where each robot starts
 //   frames                 what changes on each step of the loop
 // The rest show the game's real cards, registers and shop upgrades.
@@ -13,6 +14,7 @@
 import {
   MAX_DAMAGE, STARTING_LIVES, HAND_SIZE, LOCK_DAMAGE, REGISTER_COUNT,
   STATION_REPAIR, SHUTDOWN_REPAIR, POWER_PER_ROUND, POWER_PER_CHARGE, SHOP_OFFERS,
+  TESLA_DAMAGE, CRUSHER_DAMAGE, ACID_DAMAGE,
 } from "./constants.js";
 import { MAP_SIZES } from "./levels.js";
 import { Board } from "./board.js";
@@ -216,6 +218,69 @@ const SLIDES = [
         [{}, {}], [{ x: 1 }, { x: 4 }], [{ x: 2 }, { x: 5 }],
         [{ x: 3, destroyed: true }, { x: 6, destroyed: true }],
         [{}, {}], [{}, {}],
+      ],
+    },
+  },
+  {
+    title: "Pushers, crushers and tesla coils",
+    text: `
+      <p><strong>Pushers</strong> sit on junk walls and shove a robot one square on
+      the registers shown on them (like "2 4"). Magnet Boots hold you still.</p>
+      <p><strong>Crushers</strong> (yellow and black stripes) slam down on their
+      registers for <strong>${CRUSHER_DAMAGE} damage</strong>.</p>
+      <p><strong>Tesla coils</strong> can't be driven into. After every register they
+      zap every robot in the glowing ring around them for <strong>${TESLA_DAMAGE} damage</strong>.</p>`,
+    scene: {
+      map: [
+        ".......",
+        "....T..",
+        ".......",
+      ],
+      pushers: [{ x: 1, y: 0, side: "N", on: [2] }],
+      crushers: [{ x: 5, y: 2, on: [3] }],
+      robots: [
+        { color: ORANGE, x: 0, y: 0, dir: E },
+        { color: BLUE, x: 6, y: 2, dir: W },
+      ],
+      frames: [
+        [{}, {}],
+        [{ x: 1 }, { x: 5 }],
+        [{ y: 1 }, {}, { fire: [{ x: 1, y: 0 }] }],
+        [{ x: 2 }, {}, { slam: [{ x: 5, y: 2 }], hit: 1 }],
+        [{ x: 3 }, {}, { zap: [{ from: { x: 4, y: 1 }, to: { x: 3, y: 1 } }], hit: 0 }],
+        [{}, {}],
+      ],
+    },
+  },
+  {
+    title: "Acid, oil and teleporters",
+    text: `
+      <p><strong>Acid</strong> eats one of your upgrades every register you end in it.
+      No upgrades left? It burns you for ${ACID_DAMAGE} damage instead.</p>
+      <p><strong>Oil slicks</strong> make you skid one more square the way you were
+      driving.</p>
+      <p><strong>Teleporter pads</strong> come in numbered pairs: drive onto one and you
+      pop out of the other.</p>
+      <p>🚀 Hover Jets float over acid and oil, as well as sludge.</p>`,
+    scene: {
+      map: [
+        "..A....",
+        ".......",
+        ".~.....",
+      ],
+      teleporters: [{ x: 4, y: 0, to: { x: 6, y: 2 } }],
+      robots: [
+        { color: ORANGE, x: 0, y: 0, dir: E },
+        { color: BLUE, x: 0, y: 2, dir: E },
+      ],
+      frames: [
+        [{}, {}],
+        [{ x: 1 }, { x: 1 }],
+        [{ x: 2, acid: true }, { x: 2 }],
+        [{ x: 3 }, {}],
+        [{ x: 4 }, {}],
+        [{ x: 6, y: 2, teleport: true }, {}],
+        [{}, {}],
       ],
     },
   },
@@ -578,7 +643,8 @@ export class Tutorial {
     this.scene = scene;
     this.canvas.hidden = !scene;
     if (!scene) return;
-    const board = new Board({ name: "Tutorial", map: scene.map, walls: scene.walls, lasers: scene.lasers, parts: scene.parts, starts: [] });
+    const { map, walls, lasers, parts, pushers, crushers, teleporters } = scene;
+    const board = new Board({ name: "Tutorial", map, walls, lasers, parts, pushers, crushers, teleporters, starts: [] });
     this.robots = scene.robots.map((r) => {
       const robot = new Robot({ name: "", ...r });
       robot.shutDown = Boolean(r.shutDown);
@@ -605,11 +671,18 @@ export class Tutorial {
       renderer.views.clear();
     }
     frame.forEach((change, i) => {
-      if (change.beam) {
-        const [x1, y1, x2, y2] = change.beam;
-        renderer.beams.push({ x1, y1, x2, y2, color: "#ff3b3b" });
+      // Entries after the robots are the junkyard acting: a laser beam, a
+      // pusher firing, a crusher slamming or a tesla zap, hitting robot `hit`.
+      if (i >= robots.length) {
+        if (change.beam) {
+          const [x1, y1, x2, y2] = change.beam;
+          renderer.beams.push({ x1, y1, x2, y2, color: "#ff3b3b" });
+        }
+        if (change.fire) renderer.firePushers(change.fire);
+        if (change.slam) renderer.crushing.push(...change.slam.map((c) => ({ ...c, life: 0.4 })));
+        if (change.zap) renderer.zap(change.zap);
         // Just a red ring, no screen flash: it repeats on a loop.
-        renderer.feedbackRobot(robots[change.hit], "damage", "#e04848");
+        if ("hit" in change) renderer.feedbackRobot(robots[change.hit], "damage", "#e04848");
         return;
       }
       const robot = robots[i];
@@ -618,6 +691,8 @@ export class Tutorial {
       if (change.charge) renderer.sparks(robot);
       if (change.collect) renderer.collect(robot);
       if (change.push) renderer.push(robot);
+      if (change.acid) renderer.feedbackRobot(robot, "damage", "#6fd62a");
+      if (change.teleport) renderer.teleport(robot);
       if (change.destroyed) renderer.burst(robot, "destroy");
     });
   }

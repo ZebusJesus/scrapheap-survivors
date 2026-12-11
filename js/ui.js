@@ -10,7 +10,7 @@ export function feedbackKind(message) {
   if (/grabs the|collected|part \d/.test(text)) return "part";
   if (/charges? up|charging/.test(text)) return "charge";
   if (/repair station|repair kit|reboots|shuts down|patches itself up/.test(text)) return "repair";
-  if (/falls apart|wrecked|damage|destroyed|out of lives/.test(text)) return "damage";
+  if (/falls apart|wrecked|damage|destroyed|out of lives|acid eats/.test(text)) return "damage";
   if (/lasers? firing|laser|shot/.test(text)) return "damage";
   if (/wins|every part|last bot ticking/.test(text)) return "win";
   if (/belt/.test(text)) return "belt";

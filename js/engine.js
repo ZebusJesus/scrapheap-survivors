@@ -19,6 +19,11 @@ import { runBoardElements } from "./elements.js";
 //   { type: "card", robot, card }      a robot reveals its card
 //   { type: "step" | "turn", robot }   a robot moved or turned
 //   { type: "belts" | "gears" }        the junkyard moved robots
+//   { type: "pushers", pushers }       pushers fired (for drawing)
+//   { type: "crushers", crushers }     crushers slammed down (for drawing)
+//   { type: "teleport", robot }        a robot was teleported
+//   { type: "tesla", zaps }            tesla coils zapped robots (for drawing)
+//   { type: "acid", robot }            acid ate an upgrade or hurt a robot
 //   { type: "lasers", beams }          lasers fired (beams are for drawing)
 //   { type: "choose", robot, damage }  a robot was shot: scrap an upgrade
 //                                      instead? Answer with next(upgradeId)
@@ -40,8 +45,13 @@ export function* runRegister(game, r) {
   const { board, robots } = game;
   yield { type: "register", register: r };
 
-  // Scrap Armour gets a fresh "block" every register.
-  for (const robot of robots) robot.armourUsed = false;
+  // Scrap Armour gets a fresh "block" every register. And remember where
+  // everyone started the register: teleporters only work for robots that
+  // ARRIVE on a pad, so nobody bounces back and forth between two pads.
+  for (const robot of robots) {
+    robot.armourUsed = false;
+    robot.registerStart = { x: robot.x, y: robot.y };
+  }
 
   // Highest priority card goes first. A shut-down robot plays no cards,
   // not even ones stuck in locked registers.
@@ -57,8 +67,9 @@ export function* runRegister(game, r) {
     yield* playCard(robot, board, robots, card);
   }
 
-  // Then the junkyard acts: belts, gears, lasers.
-  yield* runBoardElements(game);
+  // Then the junkyard acts: belts, pushers, gears, teleporters, crushers,
+  // lasers, tesla coils and acid.
+  yield* runBoardElements(game, r);
 
   // Finally, robots charge up and pick up parts.
   for (const robot of robots) {
@@ -98,6 +109,17 @@ function* playCard(robot, board, robots, card) {
   // handled partway through a Move 2 or Move 3.
   const dir = info.move > 0 ? robot.dir : uTurn(robot.dir);
   for (let i = 0; i < Math.abs(info.move); i++) {
+    const result = moveOneSquare(robot, dir, board, robots);
+    for (const text of result.messages) yield { type: "message", text };
+    if (result.blocked) return;
+    yield { type: "step", robot };
+    if (robot.destroyed) return;
+  }
+
+  // Oil slick: a robot that drives onto one skids one more square the same
+  // way (and keeps skidding if it lands on more oil). Hover Jets float over.
+  for (let skids = 0; board.isOil(robot.x, robot.y) && !robot.has("hover") && skids < board.width + board.height; skids++) {
+    yield { type: "message", text: `${robot.name} skids on an oil slick!` };
     const result = moveOneSquare(robot, dir, board, robots);
     for (const text of result.messages) yield { type: "message", text };
     if (result.blocked) return;
