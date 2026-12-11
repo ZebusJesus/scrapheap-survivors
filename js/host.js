@@ -57,14 +57,30 @@ export const SEAT_COUNT = 4;
 export const PROGRAM_SECONDS = 60; // solo and online
 export const SCRAP_SECONDS = 20;   // online only
 
+// A shuffled copy of a list: each order is equally likely (the
+// Fisher-Yates shuffle).
+export function shuffle(list, random = Math.random) {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class GameHost {
   // seats: [{ name, human, send(message) }] in seat order. Bots don't need
   // `send`. limits: { programSeconds, scrapSeconds } (default: no limit).
-  constructor({ level, difficulty, seats, limits = {} }) {
+  // random: where the shuffle gets its numbers (tests pass their own).
+  constructor({ level, difficulty, seats, limits = {}, random = Math.random }) {
     this.level = level;
     this.board = new Board(level);
+    // Which starting spot each seat gets is shuffled every game, so where
+    // you start along the bottom row is down to luck, not your seat. (The
+    // spots themselves are equally fair: see fairness.js.)
+    this.starts = shuffle(this.board.starts, random);
     this.difficulty = difficulty;
     this.seats = seats.map((seat, i) => ({
       name: seat.name,
@@ -74,7 +90,7 @@ export class GameHost {
       color: SEAT_COLORS[i],
     }));
     const robots = this.seats.map((seat, i) => {
-      const robot = new Robot({ name: seat.name, color: seat.color, ...this.board.starts[i] });
+      const robot = new Robot({ name: seat.name, color: seat.color, ...this.starts[i] });
       robot.isBot = !seat.human;
       return robot;
     });
@@ -138,7 +154,7 @@ export class GameHost {
       level: this.level,
       difficulty: this.difficulty,
       you: seat,
-      seats: this.seats.map((s) => ({ name: s.name, color: s.color, human: s.human })),
+      seats: this.seats.map((s, i) => ({ name: s.name, color: s.color, human: s.human, start: this.starts[i] })),
       round: this.game.round,
       robots: this.publicState(),
     };

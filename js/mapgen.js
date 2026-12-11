@@ -19,6 +19,7 @@ import { DX, DY } from "./constants.js";
 import { MAP_SIZES } from "./levels.js";
 import { Board } from "./board.js";
 import { seededRandom } from "./random.js";
+import { pickFairStarts, isFair } from "./fairness.js";
 
 const SIDES = ["N", "E", "S", "W"];
 const BELT_CHARS = { normal: "^>v<", express: "NESW" };
@@ -32,7 +33,9 @@ export function generateLevel(sizeId, seed = randomSeed()) {
   for (let attempt = 0; attempt < 200; attempt++) {
     const rand = seededRandom(seed * 1000 + attempt + 1);
     const level = buildYard(size, rand);
-    if (isPlayable(level)) {
+    // Move the four starting spots to where the race to part 1 is fair.
+    level.starts = pickFairStarts(level) ?? level.starts;
+    if (isPlayable(level) && isFair(level)) {
       return { ...level, id: "random", name: `Random junkyard #${seed}`, size: sizeId, seed };
     }
   }
@@ -58,7 +61,8 @@ function buildYard(size, rand) {
     return null;
   };
 
-  // Four starting squares spread along the bottom row, facing north.
+  // Four starting squares spread along the bottom row, facing north. (Once
+  // the yard is built, generateLevel moves them to fair spots.)
   const starts = [0, 1, 2, 3].map((i) => ({ x: Math.round(((w - 1) * (i + 0.5)) / 4), y: h - 1, dir: 0 }));
 
   // 1. Parts. For each one, try a few spots and keep the one furthest from
