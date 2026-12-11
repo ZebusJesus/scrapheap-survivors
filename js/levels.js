@@ -26,9 +26,9 @@
 export const STORY =
   "Deep in the scrapheap, a few little robots are still ticking. Their " +
   "batteries are fading and their gears are grinding. To keep running, each " +
-  "one needs a set of parts, and there's only one of each left that works. " +
-  "The bigger the junkyard, the more parts you'll need. Scavenge them in " +
-  "order before the other junkbots do, and try not to sink in the sludge.";
+  "one needs a full set of parts, scattered around the yard. The bigger the " +
+  "junkyard, the more parts you'll need. Scavenge them all, in order, before " +
+  "the other junkbots do, and try not to sink in the sludge.";
 
 // How big each size of yard is, and how many parts you must collect there.
 export const MAP_SIZES = {
