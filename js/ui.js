@@ -183,7 +183,7 @@ export class ProgramUI {
 }
 
 // Build the HTML for one card. `key` is the keyboard shortcut to show, if any.
-function makeCard(card, key) {
+export function makeCard(card, key) {
   const info = cardInfo(card);
   const description = cardExplanation(card);
   const el = document.createElement("button");

@@ -31,6 +31,8 @@ To play with friends over the internet, the server has to be somewhere they can 
 
 ## How to play
 
+**New here?** A short slide tutorial opens on your first visit. Skip it any time, and watch it again from **❓ How to play** or the start screen.
+
 **Start screen.** First pick a junkyard. The board behind the start screen previews it.
 
 | Size | Board | Parts to collect |
@@ -126,6 +128,7 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 | `scripts/bots.js` | `npm run bots`: bots play each other with no screen, to measure how well they do |
 | `js/ui.js` | The hand and register slots: clicking and keyboard shortcuts |
 | `js/shop-ui.js` | The Junk Shop panel |
+| `js/tutorial.js` | The slide tutorial: shown on the first visit, reopened from How to play |
 | `js/music.js` | A tiny "sound chip" and sequencer that plays the music live with the Web Audio API |
 | `js/song.js` | The soundtrack, written as data: chords, melody, drum patterns |
 | `js/renderer.js` | All canvas drawing and animation. It never changes game state |
