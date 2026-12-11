@@ -45,6 +45,7 @@ import { POWER_PER_ROUND, REGISTER_COUNT } from "./constants.js";
 export const DELAYS = {
   register: 300, card: 220, step: 220, turn: 220,
   belts: 300, gears: 300, lasers: 450, charge: 250,
+  pushers: 300, crushers: 350, teleport: 300, tesla: 400, acid: 250,
   message: 120, win: 0,
 };
 
@@ -96,7 +97,7 @@ export class GameHost {
     });
     // Everything the rules need. engine.js and ai.js only look at
     // board, robots and deck.
-    this.game = { board: this.board, robots, deck: new Deck(), difficulty, round: 0, winner: null, over: false };
+    this.game = { board: this.board, robots, deck: new Deck(), difficulty, round: 0, winner: null, over: false, random };
     this.limits = {
       programSeconds: limits.programSeconds ?? Infinity,
       scrapSeconds: limits.scrapSeconds ?? Infinity,

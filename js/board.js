@@ -38,6 +38,33 @@ export class Board {
     for (const w of level.walls ?? []) {
       this.walls.add(wallKey(w.x, w.y, SIDE_TO_DIR[w.side]));
     }
+
+    // Pushers: { x, y, side, on } is a piston bolted to the `side` edge of
+    // square (x, y). On the registers listed in `on` (1-5) it shoves a robot
+    // on that square one square away from the wall. It sits on a junk wall,
+    // so it adds one there too.
+    //   dir: the way it pushes (away from the wall it's bolted to).
+    this.pushers = (level.pushers ?? []).map((p) => {
+      const side = SIDE_TO_DIR[p.side];
+      this.walls.add(wallKey(p.x, p.y, side));
+      return { x: p.x, y: p.y, side, dir: (side + 2) % 4, on: [...p.on] };
+    });
+
+    // Crushers: { x, y, on } slams down on square (x, y) on the registers
+    // listed in `on` (1-5).
+    this.crushers = (level.crushers ?? []).map((c) => ({ x: c.x, y: c.y, on: [...c.on] }));
+
+    // Teleporter pads, in pairs: { x, y, to: { x, y } }. Ending a register on
+    // either pad sends a robot to the other one.
+    this.teleporters = (level.teleporters ?? []).map((t) => ({ x: t.x, y: t.y, to: { x: t.to.x, y: t.to.y } }));
+
+    // Every tesla coil's square, so zapping doesn't search the map.
+    this.teslaCoils = [];
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        if (this.isTesla(x, y)) this.teslaCoils.push({ x, y });
+      }
+    }
   }
 
   isOnBoard(x, y) {
@@ -113,6 +140,44 @@ export class Board {
     return this.tileAt(x, y) === TILE.REPAIR;
   }
 
+  isAcid(x, y) {
+    return this.tileAt(x, y) === TILE.ACID;
+  }
+
+  isOil(x, y) {
+    return this.tileAt(x, y) === TILE.OIL;
+  }
+
+  // A tesla coil fills its whole square: nothing can drive into it, and it
+  // stops laser beams like a junk pile.
+  isTesla(x, y) {
+    return this.tileAt(x, y) === TILE.TESLA;
+  }
+
+  // Is (x, y) one of the 8 squares around a tesla coil?
+  inTeslaRange(x, y) {
+    return this.teslaCoils.some((c) => Math.max(Math.abs(c.x - x), Math.abs(c.y - y)) === 1);
+  }
+
+  // The pusher on square (x, y), or null.
+  pusherAt(x, y) {
+    return this.pushers.find((p) => p.x === x && p.y === y) ?? null;
+  }
+
+  // The crusher on square (x, y), or null.
+  crusherAt(x, y) {
+    return this.crushers.find((c) => c.x === x && c.y === y) ?? null;
+  }
+
+  // Where the teleporter pad on (x, y) sends you, or null if there's no pad.
+  teleportFrom(x, y) {
+    for (const t of this.teleporters) {
+      if (t.x === x && t.y === y) return t.to;
+      if (t.to.x === x && t.to.y === y) return { x: t.x, y: t.y };
+    }
+    return null;
+  }
+
   hasWall(x, y, dir) {
     return this.walls.has(wallKey(x, y, dir));
   }
@@ -125,7 +190,7 @@ export class Board {
     const nx = x + DX[dir];
     const ny = y + DY[dir];
     const opposite = (dir + 2) % 4;
-    return this.hasWall(nx, ny, opposite);
+    return this.hasWall(nx, ny, opposite) || this.isTesla(nx, ny);
   }
 }
 

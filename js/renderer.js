@@ -24,7 +24,16 @@ const COLORS = {
   repair: "#2d5a34",
   repairGlow: "#7ee08a",
   laser: "#ff3b3b",
+  acid: "#6fd62a",
+  acidDark: "#2f5a12",
+  oil: "#121216",
+  tesla: "#8fd8ff",
+  pad: "#b06cff",
+  hazard: "#f2c14e",
 };
+
+// Teleporter pairs get a colour each, so you can tell which pad goes where.
+const PAD_COLORS = ["#b06cff", "#3fd0c9", "#ff7ac0", "#f0a33a"];
 
 export class Renderer {
   constructor(canvas) {
@@ -47,6 +56,12 @@ export class Renderer {
 
     // Little sparks that fly off robots charging up.
     this.particles = [];
+
+    // Hazards that are acting right now (set by main.js), each with how many
+    // seconds it has left to show: pushers out, crushers down, tesla zaps.
+    this.pushing = [];   // { x, y, life }
+    this.crushing = [];  // { x, y, life }
+    this.zaps = [];      // { from, to, life }
 
     this.reducedMotion = false;
     this.robotFeedback = new Map();
@@ -78,6 +93,9 @@ export class Renderer {
     this.views.clear();
     this.particles = [];
     this.beams = [];
+    this.pushing = [];
+    this.crushing = [];
+    this.zaps = [];
     this.robotFeedback.clear();
     this.shakeLife = 0;
     this.flash = null;
@@ -151,8 +169,10 @@ export class Renderer {
       }
     }
     this.drawTiles();
+    this.drawTeslaRings();
     this.drawLaserPaths();
     this.drawWalls();
+    this.drawPushers(dt);
     this.drawEmitters();
     for (const robot of robots) {
       const view = this.updateView(robot, dt);
@@ -162,7 +182,9 @@ export class Renderer {
       if (robot.shutDown) this.drawShutDown(robot, view);
       this.drawRobotFeedback(robot, view, dt);
     }
+    this.drawCrusherSlams(dt);
     this.drawBeams();
+    this.drawZaps(dt);
     this.drawParticles(dt);
     // Last, so walls, lasers and robots never hide the order players need.
     this.drawPartNumbers();
@@ -319,6 +341,7 @@ export class Renderer {
       respawn: ["#5ff2ff", "#ffffff"],
       purchase: ["#f0a23a", "#fff4c7"],
       repair: ["#7ee08a", "#ffffff"],
+      teleport: ["#b06cff", "#ffffff"],
     };
     const colors = palette[kind] ?? palette.collect;
     const count = this.reducedMotion ? 5 : (kind === "destroy" ? 22 : 14);
@@ -357,6 +380,16 @@ export class Renderer {
     this.feedbackRobot(robot, "destroy", "#e04848");
     if (!this.reducedMotion) this.flash = { color: "rgba(224,72,72,0.50)", life: 0.22 };
     this.shakeLife = this.reducedMotion ? 0 : 0.24;
+  }
+
+  // Jump straight to the new pad instead of sliding across the yard.
+  teleport(robot) {
+    const view = this.views.get(robot);
+    if (view) {
+      view.x = robot.x;
+      view.y = robot.y;
+    }
+    this.burst(robot, "teleport");
   }
 
   respawnRobot(robot) {
@@ -597,10 +630,290 @@ export class Renderer {
 
         if (board.isRepairStation(x, y)) this.drawRepairStation(px, py);
 
+        if (board.isAcid(x, y)) this.drawAcid(px, py, x, y);
+
+        if (board.isOil(x, y)) this.drawOil(px, py, x, y);
+
+        if (board.isTesla(x, y)) this.drawTesla(px, py);
+
         const cp = board.checkpointAt(x, y);
         if (cp) this.drawPart(px, py, cp);
       }
     }
+    for (const crusher of board.crushers) this.drawCrusher(crusher);
+    board.teleporters.forEach((t, i) => {
+      const color = PAD_COLORS[i % PAD_COLORS.length];
+      this.drawPad(t.x, t.y, color, i + 1);
+      this.drawPad(t.to.x, t.to.y, color, i + 1);
+    });
+  }
+
+  // --- New hazards (issue #28) ---
+
+  // Show a pusher firing (pushers), a crusher slamming (crushers) or tesla
+  // zaps (zaps). main.js calls these when the engine says so.
+  firePushers(list) {
+    for (const p of list) this.pushing.push({ x: p.x, y: p.y, life: 0.35 });
+  }
+
+  slamCrushers(list) {
+    for (const c of list) this.crushing.push({ x: c.x, y: c.y, life: 0.4 });
+    if (!this.reducedMotion) this.shakeLife = Math.max(this.shakeLife, 0.15);
+  }
+
+  zap(list) {
+    for (const z of list) this.zaps.push({ ...z, life: 0.4 });
+  }
+
+  // Small numbers showing which registers a pusher or crusher acts on.
+  drawRegisterNumbers(on, x, y) {
+    const { ctx } = this;
+    const text = on.join(" ");
+    ctx.save();
+    ctx.font = "bold 9px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const w = ctx.measureText(text).width + 6;
+    ctx.fillStyle = "rgba(20, 16, 12, 0.85)";
+    roundRect(ctx, x - w / 2, y - 6, w, 12, 4);
+    ctx.fill();
+    ctx.fillStyle = COLORS.hazard;
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+
+  // An acid pool: bright green, with bubbles that rise and pop.
+  drawAcid(px, py, x, y) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    ctx.save();
+    const g = ctx.createRadialGradient(px + c, py + c, 4, px + c, py + c, c);
+    g.addColorStop(0, COLORS.acid);
+    g.addColorStop(1, COLORS.acidDark);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(px + c, py + c, c - 3, c - 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.clip();
+    for (let i = 0; i < 3; i++) {
+      const phase = (this.time * 0.8 + i / 3 + x * 0.29 + y * 0.41) % 1;
+      const bx = px + 12 + ((x * 11 + y * 7 + i * 13) % 26);
+      const by = py + 36 - phase * 22;
+      ctx.fillStyle = `rgba(210, 255, 150, ${0.75 * (1 - phase)})`;
+      ctx.beginPath();
+      ctx.arc(bx, by, 1.5 + phase * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    // A little skull-ish warning drop.
+    ctx.save();
+    ctx.font = "13px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.globalAlpha = 0.85;
+    ctx.fillText("🧪", px + c, py + c);
+    ctx.restore();
+  }
+
+  // An oil slick: a black puddle with a rainbow sheen.
+  drawOil(px, py, x, y) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    ctx.save();
+    ctx.fillStyle = COLORS.oil;
+    ctx.beginPath();
+    ctx.ellipse(px + c - 3, py + c + 2, c - 6, c - 10, 0.3, 0, Math.PI * 2);
+    ctx.ellipse(px + c + 6, py + c - 4, c - 12, c - 13, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    const t = this.time * 0.4 + x + y * 1.3;
+    const g = ctx.createLinearGradient(px + 8, py + 8 + Math.sin(t) * 6, px + TILE_SIZE - 8, py + TILE_SIZE - 8);
+    g.addColorStop(0, "rgba(255, 80, 200, 0.28)");
+    g.addColorStop(0.35, "rgba(80, 200, 255, 0.28)");
+    g.addColorStop(0.7, "rgba(255, 230, 90, 0.22)");
+    g.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = g;
+    ctx.fill();
+    // Skid marks, so it reads as slippery.
+    ctx.strokeStyle = "rgba(220, 220, 230, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(px + 14, py + 30);
+    ctx.quadraticCurveTo(px + 24, py + 22, px + 36, py + 26);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // A tesla coil: a metal base, a copper coil and a crackling ball on top.
+  drawTesla(px, py) {
+    const { ctx } = this;
+    const c = TILE_SIZE / 2;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 7);
+    ctx.save();
+    ctx.fillStyle = "#3b3f46";
+    roundRect(ctx, px + 8, py + 34, TILE_SIZE - 16, 10, 3);
+    ctx.fill();
+    ctx.strokeStyle = "#c27a3a";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.ellipse(px + c, py + 31 - i * 5, 8 - i, 2.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.shadowColor = COLORS.tesla;
+    ctx.shadowBlur = 8 + pulse * 10;
+    ctx.fillStyle = "#d9f3ff";
+    ctx.beginPath();
+    ctx.arc(px + c, py + 12, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // The faint glowing ring of squares round each tesla coil: the danger zone.
+  drawTeslaRings() {
+    const { ctx, board } = this;
+    if (board.teslaCoils.length === 0) return;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.5);
+    ctx.save();
+    ctx.strokeStyle = COLORS.tesla;
+    ctx.fillStyle = "rgba(143, 216, 255, 0.07)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    ctx.globalAlpha = 0.35 + pulse * 0.25;
+    for (const coil of board.teslaCoils) {
+      const x = (coil.x - 1) * TILE_SIZE + 3;
+      const y = (coil.y - 1) * TILE_SIZE + 3;
+      roundRect(ctx, x, y, TILE_SIZE * 3 - 6, TILE_SIZE * 3 - 6, 10);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Jagged lightning from a coil to each robot it zaps.
+  drawZaps(dt) {
+    const { ctx } = this;
+    for (const z of this.zaps) {
+      z.life -= dt;
+      const x1 = (z.from.x + 0.5) * TILE_SIZE;
+      const y1 = z.from.y * TILE_SIZE + 12;
+      const x2 = (z.to.x + 0.5) * TILE_SIZE;
+      const y2 = (z.to.y + 0.5) * TILE_SIZE;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, z.life * 4));
+      ctx.strokeStyle = COLORS.tesla;
+      ctx.shadowColor = COLORS.tesla;
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      for (let i = 1; i < 6; i++) {
+        const t = i / 6;
+        ctx.lineTo(x1 + (x2 - x1) * t + (Math.random() * 2 - 1) * 7, y1 + (y2 - y1) * t + (Math.random() * 2 - 1) * 7);
+      }
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+    this.zaps = this.zaps.filter((z) => z.life > 0);
+  }
+
+  // A pusher: a piston on its junk wall, with the registers it fires on.
+  // While firing, the piston head shoots out across the square.
+  drawPushers(dt) {
+    const { ctx, board } = this;
+    for (const f of this.pushing) f.life -= dt;
+    this.pushing = this.pushing.filter((f) => f.life > 0);
+    for (const p of board.pushers) {
+      const firing = this.pushing.find((f) => f.x === p.x && f.y === p.y);
+      const reach = firing ? 22 * Math.min(1, firing.life * 6) : 0;
+      ctx.save();
+      ctx.translate((p.x + 0.5) * TILE_SIZE, (p.y + 0.5) * TILE_SIZE);
+      ctx.rotate((p.side * Math.PI) / 2); // drawn as if bolted to the north wall
+      const wall = -TILE_SIZE / 2;
+      ctx.fillStyle = "#3d4249";
+      roundRect(ctx, -18, wall + 4, 36, 10, 3);       // housing on the wall
+      ctx.fill();
+      ctx.fillStyle = "#b9c2cc";
+      ctx.fillRect(-3, wall + 13, 6, 3 + reach);      // rod
+      ctx.fillStyle = COLORS.hazard;
+      ctx.fillRect(-16, wall + 15 + reach, 32, 9);    // striped head
+      ctx.fillStyle = "#1a1410";
+      for (let i = -14; i < 16; i += 7) ctx.fillRect(i, wall + 15 + reach, 3.5, 9);
+      ctx.restore();
+      // Which registers it fires on, in the middle of the square.
+      this.drawRegisterNumbers(p.on, (p.x + 0.5) * TILE_SIZE + DX[p.dir] * 14, (p.y + 0.5) * TILE_SIZE + DY[p.dir] * 14);
+    }
+  }
+
+  // A crusher: hazard stripes round the square and the registers it slams on.
+  drawCrusher(crusher) {
+    const { ctx } = this;
+    const px = crusher.x * TILE_SIZE;
+    const py = crusher.y * TILE_SIZE;
+    ctx.save();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = COLORS.hazard;
+    ctx.strokeRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+    ctx.strokeStyle = "#1a1410";
+    ctx.setLineDash([5, 5]);
+    ctx.strokeRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+    ctx.setLineDash([]);
+    ctx.font = "16px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.globalAlpha = 0.8;
+    ctx.fillText("🔨", px + TILE_SIZE / 2, py + TILE_SIZE / 2 - 4);
+    ctx.restore();
+    this.drawRegisterNumbers(crusher.on, px + TILE_SIZE / 2, py + TILE_SIZE - 12);
+  }
+
+  // A crusher slamming down: a heavy plate over the square (and the robot).
+  drawCrusherSlams(dt) {
+    const { ctx } = this;
+    for (const s of this.crushing) {
+      s.life -= dt;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, s.life * 5));
+      ctx.fillStyle = "#5c6168";
+      ctx.fillRect(s.x * TILE_SIZE + 3, s.y * TILE_SIZE + 3, TILE_SIZE - 6, TILE_SIZE - 6);
+      ctx.strokeStyle = COLORS.hazard;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(s.x * TILE_SIZE + 5, s.y * TILE_SIZE + 5, TILE_SIZE - 10, TILE_SIZE - 10);
+      ctx.restore();
+    }
+    this.crushing = this.crushing.filter((s) => s.life > 0);
+  }
+
+  // A teleporter pad: a swirling ring in its pair's colour, with its number.
+  drawPad(x, y, color, number) {
+    const { ctx } = this;
+    const cx = (x + 0.5) * TILE_SIZE;
+    const cy = (y + 0.5) * TILE_SIZE;
+    ctx.save();
+    ctx.fillStyle = "rgba(20, 12, 30, 0.75)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 19, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 3; i++) {
+      const a = this.time * 2 + (i * Math.PI * 2) / 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 15 - i * 4, a, a + Math.PI * 1.2);
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = color;
+    ctx.font = "bold 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(number), cx, cy + 0.5);
+    ctx.restore();
   }
 
   // A pool of oily sludge, with a slowly drifting shine and the odd bubble.

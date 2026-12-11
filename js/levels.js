@@ -11,6 +11,11 @@
 //   ^ > v <  conveyor belt, moving robots 1 square that way
 //   N E S W  EXPRESS conveyor belt (north/east/south/west), moving 2 squares
 //   L R      old gear wheel, turning robots left (anticlockwise) or right
+//   A        acid pool: eats one of your upgrades each register you end in
+//            it, or deals 1 damage if you have none
+//   ~        oil slick: drive onto it and you skid 1 more square
+//   T        tesla coil: nothing can drive into it, and after every register
+//            it zaps every robot in the 8 squares around it for 1 damage
 //
 // When a belt carries a robot onto a belt pointing a different way
 // (a corner), the robot turns with it.
@@ -20,6 +25,16 @@
 //
 // Lasers: { x, y, fires } is a busted security laser in square (x, y) that
 // fires in direction `fires` until it hits junk or a robot.
+//
+// Pushers: { x, y, side, on } is a piston on the `side` edge of square
+// (x, y) (it comes with a junk wall there). On the registers listed in `on`
+// (1-5) it shoves a robot on that square one square away from the wall.
+//
+// Crushers: { x, y, on } slams down on square (x, y) on the registers in
+// `on`, dealing 2 damage to a robot there.
+//
+// Teleporters: { x, y, to: { x, y } } is a pair of pads. A robot that ends a
+// register on one pops out on the other.
 //
 // Starts: where the four robots appear. dir: 0=N 1=E 2=S 3=W
 // They sit on the bottom row, each about the same number of moves from part 1
@@ -233,6 +248,58 @@ export const LEVELS = [
       { x: 11, y: 17, dir: 0 },
       { x: 15, y: 17, dir: 0 },
       { x: 17, y: 17, dir: 0 },
+    ],
+  },
+
+  {
+    id: "acid-works",
+    name: "Acid Works",
+    size: "medium",
+    map: [
+      "..................",
+      "..4...........~~..",
+      "..............~3..",
+      "....T.............",
+      "..........AA......",
+      ".O....S...AA..T...",
+      "......S...........",
+      "...+..S....P......",
+      "......S.........O.",
+      "..2...v...........",
+      "......v.....AA....",
+      "......>>>>>>v.....",
+      "....O.......v..+..",
+      "...~~...1...v.....",
+      "............<<<...",
+      ".....L......R.....",
+      "..................",
+      "..................",
+    ],
+    walls: [
+      { x: 9, y: 4, side: "W" },
+      { x: 9, y: 5, side: "W" },
+      { x: 2, y: 9, side: "S" },
+      { x: 12, y: 6, side: "W" },
+    ],
+    lasers: [
+      { x: 17, y: 6, fires: "W" },
+    ],
+    pushers: [
+      { x: 5, y: 12, side: "E", on: [2, 4] },
+      { x: 15, y: 7, side: "E", on: [1, 3, 5] },
+    ],
+    crushers: [
+      { x: 8, y: 7, on: [1, 3, 5] },
+      { x: 2, y: 7, on: [2, 4] },
+    ],
+    teleporters: [
+      { x: 0, y: 12, to: { x: 13, y: 2 } },
+    ],
+    starts: [
+      { x: 0, y: 17, dir: 0 },
+      { x: 2, y: 17, dir: 0 },
+      { x: 14, y: 17, dir: 0 },
+      { x: 16, y: 17, dir: 0 },
     ],
   },
 

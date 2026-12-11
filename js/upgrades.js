@@ -45,7 +45,7 @@ export const UPGRADES = {
   // Movement
   hover: {
     name: "Hover Jets", kind: "Movement", cost: 5, icon: "🚀", value: 9,
-    text: "Float over sludge pits instead of falling in.",
+    text: "Float over sludge pits, acid and oil slicks.",
   },
   gyro: {
     name: "Gyro Stabiliser", kind: "Movement", cost: 2, icon: "🧭", value: 4,

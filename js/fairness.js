@@ -2,7 +2,8 @@
 //
 // Every robot starts on the bottom row of the yard (the "start zone"). For
 // the race to be fair, each starting spot should be about the same number of
-// moves from part 1, and none should sit in a laser beam. This file measures
+// moves from part 1, and none should sit in danger: in a laser beam, next to
+// a tesla coil, or on acid, oil, a pusher, a crusher or a teleporter. This file measures
 // that, and picks fair spots for random junkyards.
 //
 // Which player gets which spot is shuffled each game in host.js.
@@ -52,23 +53,41 @@ export function laserSquares(board) {
   return hit;
 }
 
+// Every square where a robot standing still could get hurt or moved:
+// laser beams, tesla coil rings, pushers, crushers, teleporters, acid and
+// oil. A starting spot must not be any of these.
+export function dangerSquares(board) {
+  const danger = laserSquares(board);
+  for (let y = 0; y < board.height; y++) {
+    for (let x = 0; x < board.width; x++) {
+      if (board.inTeslaRange(x, y) || board.isAcid(x, y) || board.isOil(x, y)) danger.add(`${x},${y}`);
+    }
+  }
+  for (const p of [...board.pushers, ...board.crushers]) danger.add(`${p.x},${p.y}`);
+  for (const t of board.teleporters) {
+    danger.add(`${t.x},${t.y}`);
+    danger.add(`${t.to.x},${t.to.y}`);
+  }
+  return danger;
+}
+
 // How fair are a yard's starting spots? Returns the steps from each spot to
-// part 1, the spread (worst minus best) and whether any spot is in a beam.
+// part 1, the spread (worst minus best) and whether any spot is in danger.
 export function startFairness(level) {
   const board = new Board(level);
   const steps = stepsFrom(board, board.checkpoints[1]);
-  const beams = laserSquares(board);
+  const danger = dangerSquares(board);
   const toPart1 = level.starts.map((s) => steps.get(`${s.x},${s.y}`) ?? Infinity);
   return {
     toPart1,
     spread: Math.max(...toPart1) - Math.min(...toPart1),
-    inBeam: level.starts.some((s) => beams.has(`${s.x},${s.y}`)),
+    inDanger: level.starts.some((s) => danger.has(`${s.x},${s.y}`)),
   };
 }
 
 export function isFair(level) {
-  const { spread, inBeam } = startFairness(level);
-  return spread <= MAX_START_SPREAD && !inBeam;
+  const { spread, inDanger } = startFairness(level);
+  return spread <= MAX_START_SPREAD && !inDanger;
 }
 
 // Compares two score lists, first number first: is a better (smaller)?
@@ -78,18 +97,18 @@ const isLess = (a, b) => {
 };
 
 // Pick four spots on the bottom row that are as fair as possible: about the
-// same number of steps from part 1, out of laser beams, on plain floor, and
+// same number of steps from part 1, out of danger, on plain floor, and
 // at least two squares apart so nobody is boxed in. Among sets that are fair
 // enough, the most spread out wins. Returns null if there aren't four usable spots.
 export function pickFairStarts(level) {
   const board = new Board(level);
   const y = board.height - 1;
   const steps = stepsFrom(board, board.checkpoints[1]);
-  const beams = laserSquares(board);
+  const danger = dangerSquares(board);
   const spots = [];
   for (let x = 0; x < board.width; x++) {
     const k = `${x},${y}`;
-    if (board.tileAt(x, y) !== "." || beams.has(k) || !steps.has(k)) continue;
+    if (board.tileAt(x, y) !== "." || danger.has(k) || !steps.has(k)) continue;
     spots.push({ x, steps: steps.get(k) });
   }
 
