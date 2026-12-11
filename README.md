@@ -2,7 +2,7 @@
 
 *Little robots. One big junkyard. Scavenge to survive.*
 
-Deep in the scrapheap, a few little robots are still ticking. Their batteries are fading and their gears are grinding. To keep running, each needs a set of parts, always ending with the **🧠 Brain Chip**. There's only one of each left that works, and the bigger the junkyard, the more parts you need. Program your junkbot, bolt on upgrades, and scavenge the parts in order before the other junkbots do.
+Deep in the scrapheap, a few little robots are still ticking. Their batteries are fading and their gears are grinding. To keep running, each needs a set of parts, always ending with the **🧠 Brain Chip**. The parts are scattered around the yard, and the bigger the junkyard, the more parts you need. Program your junkbot, bolt on upgrades, and scavenge them all, in order, before the other junkbots do.
 
 A browser game built as a learning exercise. It's written in plain HTML5 Canvas and JavaScript, with no framework and no build step.
 

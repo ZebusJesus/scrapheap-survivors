@@ -44,8 +44,9 @@ const SLIDES = [
     text: `
       <p>You're a little junkbot, still ticking in a giant junkyard. Your battery is
       fading and your gears are grinding.</p>
-      <p>To keep running you need spare parts, and there's only one of each left
-      that works. Three other junkbots want them too.</p>
+      <p>To keep running you need a full set of spare parts, scattered around the
+      yard. Three other junkbots need the same set, so it's a race to collect them
+      all first.</p>
       <p class="tut-tip">This tutorial takes about two minutes. You can skip it at any
       time, and open it again from <strong>❓ How to play</strong>.</p>`,
     scene: {
