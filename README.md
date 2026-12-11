@@ -57,6 +57,24 @@ Then pick how clever the other junkbots are:
 | Normal | Plan a good route to each part, make the odd slip, and avoid the worst dangers. They buy a random upgrade they can afford. |
 | Hard | Plan the best route they can, dodge lasers and pits, shove whoever is ahead, and buy upgrades wisely (even saving up). |
 
+### Terrain and hazards
+
+| Terrain or hazard | Appearance | Gameplay effect |
+|---|---|---|
+| Dirt / floor | Brown, gritty squares with the odd bolt or oil stain | Open ground with no special effect |
+| Sludge pit | Dark oily pool with drifting sheen and bubbles | A robot without **Hover Jets** that enters or is carried into a pit is destroyed and rebuilt at its starting square; parts already collected stay |
+| Normal conveyor belt | Grey belt with moving grey chevrons | Moves a robot 1 square in the belt's arrow direction after the register phase |
+| Express conveyor belt | Gold belt with moving gold chevrons | Moves a robot 2 squares over the same register: once as an express belt, then again with the normal belts |
+| Belt corner | Curved belt with a green or red turn badge | A robot carried onto a belt that turns left or right rotates with the corner; **Gyro Stabiliser** prevents the turn |
+| Gear | Rusty rotating gear with a green or red curved arrow | Turns a robot 90°: green/left is anticlockwise and red/right is clockwise; **Gyro Stabiliser** prevents the turn |
+| Charging pad | Teal glowing plate with a lightning bolt | Gives a robot standing on it +1 ⚡ after the register that ends on the pad |
+| Repair station | Green glowing plate with a cross and spanner | Repairs 1 damage at the end of the round when the robot is still there |
+| Junk wall | Rusty bars and scrap pieces along a square edge | Blocks movement and robot pushing; a laser beam also stops at the wall |
+| Part / checkpoint | Glowing gold hexagonal plate with a part icon and numbered badge | A robot picks it up only when it matches the next part in order; that square also repairs 1 damage at round end and becomes the rebuild point for damage or edge destruction |
+| Laser | Dotted red warning path from a small red emitter; bright red beam when firing | Wall lasers and robot lasers stop at the first robot or wall and deal 1 damage; **Double Laser** gives your own laser 2 damage, while **Rear Laser** adds a backward shot |
+| Damage | Shown in the robot status panel | Each damage point means 1 fewer card; at 5–9 damage registers lock, and 10 damage destroys the robot |
+| Pit / board edge | Sludge pit or the outside of the board | Falling off the edge or reaching 10 damage rebuilds at the last collected part; sinking in sludge rebuilds at the starting square |
+
 **Each round:**
 
 1. Every robot earns **⚡1 power point**. Unspent points carry over.
