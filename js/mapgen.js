@@ -7,6 +7,9 @@
 //   3. conveyor belt runs, some with a corner, some express
 //   4. gears, charging pads, junk walls and lasers
 //   5. repair stations
+//   6. on Normal and Hard yards, the newer hazards: tesla coils, pushers,
+//      acid, and on Hard also crushers, oil slicks, teleporters and an
+//      extra laser
 // Then it CHECKS the result: every robot must be able to drive to every part
 // without hovering over sludge. If not, it throws the yard away and tries
 // again. "Generate, then test" is much simpler than trying to make a
@@ -16,7 +19,7 @@
 // always builds the same yard. Tell a friend "seed 4321" and they get your map.
 
 import { DX, DY } from "./constants.js";
-import { MAP_SIZES } from "./levels.js";
+import { MAP_SIZES, MAP_DIFFICULTIES } from "./levels.js";
 import { Board } from "./board.js";
 import { seededRandom } from "./random.js";
 import { pickFairStarts, isFair } from "./fairness.js";
@@ -28,21 +31,23 @@ export function randomSeed() {
   return 1 + Math.floor(Math.random() * 99999);
 }
 
-export function generateLevel(sizeId, seed = randomSeed()) {
+// difficulty is the MAP difficulty (see MAP_DIFFICULTIES in levels.js).
+export function generateLevel(sizeId, seed = randomSeed(), difficulty = "easy") {
   const size = MAP_SIZES[sizeId];
+  const hazards = MAP_DIFFICULTIES[difficulty] ? difficulty : "easy";
   for (let attempt = 0; attempt < 200; attempt++) {
     const rand = seededRandom(seed * 1000 + attempt + 1);
-    const level = buildYard(size, rand);
+    const level = buildYard(size, rand, hazards);
     // Move the four starting spots to where the race to part 1 is fair.
     level.starts = pickFairStarts(level) ?? level.starts;
     if (isPlayable(level) && isFair(level)) {
-      return { ...level, id: "random", name: `Random junkyard #${seed}`, size: sizeId, seed };
+      return { ...level, id: "random", name: `Random junkyard #${seed}`, size: sizeId, seed, difficulty: hazards };
     }
   }
   throw new Error(`Couldn't build a playable ${sizeId} junkyard from seed ${seed}`);
 }
 
-function buildYard(size, rand) {
+function buildYard(size, rand, difficulty) {
   const { width: w, height: h } = size;
   const area = w * h;
   const grid = Array.from({ length: h }, () => new Array(w).fill("."));
@@ -195,7 +200,98 @@ function buildYard(size, rand) {
     i++;
   }
 
-  return { map: grid.map((row) => row.join("")), walls, lasers, starts };
+  // 8. The newer hazards, on Normal and Hard yards only. (They come last,
+  // so an Easy yard from a seed is the same as it always was.)
+  const extra = difficulty === "easy" ? {} : addHazards({ size, rand, grid, isFree, randomFree, parts, lasers, difficulty, w, openRows });
+
+  return { map: grid.map((row) => row.join("")), walls, lasers, starts, ...extra };
+}
+
+// How many of each newer hazard a random yard gets. `p` is the number of
+// parts: 3 small, 4 medium, 5 large.
+const HAZARD_COUNTS = {
+  normal: (p) => ({ tesla: p - 2, pushers: p - 1, acid: p - 2, crushers: 0, oil: 0, teleporters: 0, lasers: 0 }),
+  hard: (p) => ({ tesla: p - 1, pushers: p, acid: p - 1, crushers: p - 1, oil: p, teleporters: p >= 5 ? 2 : 1, lasers: 1 }),
+};
+
+function addHazards({ size, rand, grid, isFree, randomFree, parts, lasers, difficulty, w, openRows }) {
+  const count = HAZARD_COUNTS[difficulty](size.parts);
+  const int = (n) => Math.floor(rand() * n);
+  const nearPart = (c, d) => parts.some((p) => Math.max(Math.abs(p.x - c.x), Math.abs(p.y - c.y)) <= d);
+  const onLaser = (c) => lasers.some((l) => l.x === c.x && l.y === c.y);
+  const registers = () => (rand() < 0.5 ? [1, 3, 5] : [2, 4]);
+  const used = new Set(); // squares that already hold a pusher, crusher or pad
+  const free = (c) => c && !used.has(`${c.x},${c.y}`) && !onLaser(c);
+
+  // Tesla coils: never with a part inside their ring.
+  for (let i = 0, t = 0; i < count.tesla && t < 100; t++) {
+    const c = randomFree();
+    if (!free(c) || nearPart(c, 1)) continue;
+    grid[c.y][c.x] = "T";
+    i++;
+  }
+
+  // Acid pools, sometimes two side by side.
+  for (let i = 0, t = 0; i < count.acid && t < 100; t++) {
+    const c = randomFree();
+    if (!free(c)) continue;
+    grid[c.y][c.x] = "A";
+    const d = int(4);
+    if (rand() < 0.5 && isFree(c.x + DX[d], c.y + DY[d])) grid[c.y + DY[d]][c.x + DX[d]] = "A";
+    i++;
+  }
+
+  // Oil slicks, in little patches.
+  for (let i = 0, t = 0; i < count.oil && t < 100; t++) {
+    const c = randomFree();
+    if (!free(c)) continue;
+    grid[c.y][c.x] = "~";
+    const d = int(4);
+    if (rand() < 0.5 && isFree(c.x + DX[d], c.y + DY[d])) grid[c.y + DY[d]][c.x + DX[d]] = "~";
+    i++;
+  }
+
+  // Pushers, on plain floor squares.
+  const pushers = [];
+  for (let t = 0; t < 100 && pushers.length < count.pushers; t++) {
+    const c = randomFree();
+    if (!free(c)) continue;
+    used.add(`${c.x},${c.y}`);
+    pushers.push({ x: c.x, y: c.y, side: SIDES[int(4)], on: registers() });
+  }
+
+  // Crushers.
+  const crushers = [];
+  for (let t = 0; t < 100 && crushers.length < count.crushers; t++) {
+    const c = randomFree();
+    if (!free(c)) continue;
+    used.add(`${c.x},${c.y}`);
+    crushers.push({ x: c.x, y: c.y, on: registers() });
+  }
+
+  // Teleporter pads, in pairs at least half the yard apart.
+  const teleporters = [];
+  for (let t = 0; t < 200 && teleporters.length < count.teleporters; t++) {
+    const a = randomFree();
+    const b = randomFree();
+    if (!free(a) || !free(b)) continue;
+    if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < w / 2) continue;
+    used.add(`${a.x},${a.y}`);
+    used.add(`${b.x},${b.y}`);
+    teleporters.push({ x: a.x, y: a.y, to: { x: b.x, y: b.y } });
+  }
+
+  // Hard yards get an extra laser, on the left or right edge.
+  for (let t = 0, added = 0; t < 100 && added < count.lasers; t++) {
+    const fromLeft = rand() < 0.5;
+    const x = fromLeft ? 0 : w - 1;
+    const y = int(openRows);
+    if (grid[y][x] !== "." || !free({ x, y })) continue;
+    lasers.push({ x, y, fires: fromLeft ? "E" : "W" });
+    added++;
+  }
+
+  return { pushers, crushers, teleporters };
 }
 
 // Can every robot drive from its start to every part, going round junk and

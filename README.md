@@ -41,13 +41,21 @@ To play with friends over the internet, the server has to be somewhere they can 
 | Medium | 18×18 | 🔋 → ⚙️ → 📡 Antenna → 🧠 |
 | Large | 22×22 | 🔋 → ⚙️ → 📡 → 💡 Light Bulb → 🧠 |
 
-Each size has two premade yards, or pick **🎲 Random junkyard** and press **Reroll** until you like the look of one:
+Then pick how dangerous the junkyard is. This is separate from how clever the bots are:
 
-| Size | Premade yards |
+| Map difficulty | What's in the yard |
 |---|---|
-| Small | Rust Patch, Spin Cycle |
-| Medium | The Scrapheap, Crusher Lanes |
-| Large | The Great Heap, Sludge Marsh (the hardest) |
+| Easy (Classic) | Sludge pits, belts, gears and a few lasers |
+| Normal (Hazardous) | Adds a few pushers, tesla coils and acid pools |
+| Hard (Deadly) | Every hazard: pushers, crushers, tesla coils, acid, oil slicks, teleporters and more lasers |
+
+Pick a premade yard of that size and difficulty, or pick **🎲 Random junkyard** (built to match the difficulty) and press **Reroll** until you like the look of one:
+
+| Size | Easy | Normal | Hard |
+|---|---|---|---|
+| Small | Rust Patch, Spin Cycle, Tin Can Alley | Static Shack | Meltdown Corner |
+| Medium | The Scrapheap, Crusher Lanes, Bolt Bazaar | Spark Plug Pass | Acid Works |
+| Large | The Great Heap, Sludge Marsh, Rustbucket Run | Coil Canyon | The Furnace |
 
 Then pick how clever the other junkbots are:
 

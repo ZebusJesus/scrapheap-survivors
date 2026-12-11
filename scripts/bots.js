@@ -25,7 +25,8 @@ export const MAX_ROUNDS = 60;
 export function levelFor(n) {
   const sizes = ["small", "medium", "large"];
   if (n % (LEVELS.length + sizes.length) < LEVELS.length) return LEVELS[n % (LEVELS.length + sizes.length)];
-  return generateLevel(sizes[n % sizes.length], 1000 + n);
+  const difficulties = ["easy", "normal", "hard"];
+  return generateLevel(sizes[n % sizes.length], 1000 + n, difficulties[Math.floor(n / sizes.length) % difficulties.length]);
 }
 
 // Play one game between bots, following the same steps as GameHost (host.js)
