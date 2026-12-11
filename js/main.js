@@ -760,6 +760,7 @@ function applyRobots(states) {
       x: s.x, y: s.y, dir: s.dir, damage: s.damage, lives: s.lives, out: s.out,
       destroyed: s.destroyed, power: s.power, nextCheckpoint: s.nextCheckpoint, armourUsed: s.armourUsed,
       shutDown: Boolean(s.shutDown),
+      prismUsed: Boolean(s.prismUsed), mirrorBounces: s.mirrorBounces ?? 0, batteryCharge: s.batteryCharge ?? 0,
     });
     robot.upgrades = new Set(s.upgrades);
   });

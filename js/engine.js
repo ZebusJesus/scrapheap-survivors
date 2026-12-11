@@ -45,11 +45,11 @@ export function* runRegister(game, r) {
   const { board, robots } = game;
   yield { type: "register", register: r };
 
-  // Scrap Armour gets a fresh "block" every register. And remember where
-  // everyone started the register: teleporters only work for robots that
-  // ARRIVE on a pad, so nobody bounces back and forth between two pads.
+  // Remember where everyone started the register: teleporters only work for
+  // robots that ARRIVE on a pad, so nobody bounces back and forth between
+  // two pads. (Scrap Armour and the Prism get their fresh "block" once a
+  // round, in endOfRound.)
   for (const robot of robots) {
-    robot.armourUsed = false;
     robot.registerStart = { x: robot.x, y: robot.y };
   }
 
@@ -135,6 +135,8 @@ function* playCard(robot, board, robots, card) {
 //   2. Destroyed robots lose a life, then are rebuilt (or are out of the game).
 //   3. Cards go back to the deck, EXCEPT cards in locked registers, which
 //      stay put for next round.
+//   4. Once-a-round upgrades get ready again (Scrap Armour, the Prism), and
+//      a Potato Battery gives ⚡1 every second round.
 export function endOfRound(game) {
   const { board, robots, deck } = game;
   const messages = [];
@@ -185,6 +187,18 @@ export function endOfRound(game) {
     robot.hand = [];
     robot.registers = next;
     robot.shutDown = false; // a shutdown only lasts one round
+  }
+
+  for (const robot of robots) {
+    robot.armourUsed = false;
+    robot.prismUsed = false;
+    if (robot.out || !robot.has("battery")) continue;
+    robot.batteryCharge++;
+    if (robot.batteryCharge >= 2) {
+      robot.batteryCharge = 0;
+      robot.power++;
+      messages.push(`${robot.name}'s 🥔 Potato Battery gives +1 ⚡ (${robot.power} total).`);
+    }
   }
 
   return messages;

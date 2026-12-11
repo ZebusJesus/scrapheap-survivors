@@ -607,6 +607,60 @@ export class Renderer {
     ctx.fill();
 
     ctx.restore();
+    this.drawLaserGuards(robot, cx, cy, view.alpha);
+  }
+
+  // Hubcap Mirror: a silver ring with its bounces left in a little badge.
+  // Prism: a yellow crystal by the robot's shoulder, faded once it's been
+  // used this round.
+  drawLaserGuards(robot, cx, cy, alpha) {
+    const { ctx } = this;
+    const mirror = robot.has?.("mirror") && robot.mirrorBounces > 0;
+    const prism = robot.has?.("prism");
+    if (!mirror && !prism) return;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalAlpha = alpha;
+    if (mirror) {
+      ctx.strokeStyle = "rgba(220, 235, 245, 0.85)";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 1, 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#dfe9f0";
+      ctx.strokeStyle = "#1a1410";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(16, 16, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#1a1410";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(robot.mirrorBounces), 16, 16.5);
+    }
+    if (prism) {
+      ctx.globalAlpha = alpha * (robot.prismUsed ? 0.3 : 1);
+      // A little triangle of glass with a rainbow stripe through it.
+      ctx.fillStyle = "#c9f6ff";
+      ctx.strokeStyle = "#1a1410";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-17, -24);
+      ctx.lineTo(-9, -11);
+      ctx.lineTo(-25, -11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ["#ff5a5a", "#ffd23f", "#4fd16a", "#4f9be0"].forEach((color, i) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(-21 + i * 2, -15, 2, 3);
+      });
+    }
+    ctx.restore();
   }
 
   // --- Squares ---

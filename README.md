@@ -92,7 +92,7 @@ Then pick how clever the other junkbots are:
 **Each round:**
 
 1. Every robot earns **⚡1 power point**. Unspent points carry over.
-2. The **Junk Shop** offers you 3 random upgrades you don't own yet. Buy any you can afford, any time before you press Run.
+2. The **Junk Shop** offers you 3 random upgrades you don't own yet (4 with a Coat-Hanger Antenna). Buy any you can afford, any time before you press Run.
 3. You're dealt 9 cards. Click cards (or press `1`–`9`) to fill your 5 registers in order. Click a register (or press Backspace) to take a card back.
 4. Press **Run program** (or Enter).
 
@@ -106,7 +106,7 @@ After all robots have played a register, the junkyard acts, in this order:
 4. **Old gears** turn robots 90°: green arrow anticlockwise, red arrow clockwise.
 5. **Teleporter pads** send robots that arrived on them to the partner pad.
 6. **Crushers** slam down, if it's one of their registers.
-7. **Lasers** fire. Busted security lasers (dotted red lines) and every robot's forward laser hit the first robot in their path.
+7. **Lasers** fire. Busted security lasers (dotted red lines) and every robot's forward laser hit the first robot in their path. A Hubcap Mirror bounces a laser back, and a Prism bends it sideways.
 8. **Tesla coils** zap every robot next to them.
 9. **Acid** eats an upgrade (or burns) any robot standing in it.
 10. **Charging pads** ⚡ give +1 power point to any robot standing on them.
@@ -132,16 +132,24 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 
 | Upgrade | Kind | Cost | Effect |
 |---|---|---|---|
-| 🛡️ Scrap Armour | Defence | ⚡4 | Ignore the first point of damage each register |
+| 🛡️ Scrap Armour | Defence | ⚡4 | Ignore the first point of damage each round |
 | 🧲 Magnet Boots | Defence | ⚡3 | Other robots can't push you |
 | 🔧 Repair Kit | Defence | ⚡3 | Repair 1 extra damage every round |
+| 🔆 Busted Headlight Prism | Defence | ⚡3 | The first laser that hits you each round bends 90° to the right and carries on (it can hit someone else). It doesn't hurt you |
+| 🪞 Hubcap Mirror | Defence | ⚡3 | The next 2 lasers that hit you bounce straight back at whoever fired them, then it cracks and falls off (a wall laser's bounce is wasted). The number on your robot shows bounces left |
+| 🩹 Duct Tape | Defence | ⚡1 | The first time you'd fall apart from damage, you hold together on 9 instead. Then it's used up. Doesn't help with sludge or the edge |
 | 💥 Double Laser | Weapon | ⚡4 | Your laser deals 2 damage |
 | 🔙 Rear Laser | Weapon | ⚡3 | You also fire backwards |
 | 🐏 Ram Plate | Weapon | ⚡2 | Robots you push take 1 damage |
+| 🍃 Leaf Blower | Weapon | ⚡4 | Robots your laser hits get blown 1 square away from you (Magnet Boots stop it) |
 | 🚀 Hover Jets | Movement | ⚡5 | Float over sludge pits, acid and oil slicks |
 | 🧭 Gyro Stabiliser | Movement | ⚡2 | Gears and belt corners don't turn you |
 | 💾 Extra Memory | Brains | ⚡4 | 1 extra card every round |
 | ⏱️ Overclock Chip | Brains | ⚡2 | +100 priority on every card |
+| 🥔 Potato Battery | Brains | ⚡3 | +1 extra power every second round |
+| 📡 Coat-Hanger Antenna | Brains | ⚡2 | The Junk Shop shows you 4 offers instead of 3 |
+
+A Prism or Mirror steps in before you're asked about scrapping, so a laser they stop never hurts you.
 
 ## Project layout
 

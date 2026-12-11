@@ -676,6 +676,9 @@ body[data-reduced-motion="true"] *::after {
   gap: 6px;
 }
 
+/* A Coat-Hanger Antenna brings a 4th offer: two rows of two. */
+.offers:has(> :nth-child(4)) { grid-template-columns: repeat(2, 1fr); }
+
 .offer {
   background: #231d18;
   border: 1px solid var(--panel-edge);
