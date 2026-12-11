@@ -25,6 +25,13 @@ import { Renderer } from "./renderer.js";
 import { ProgramUI, feedbackKind } from "./ui.js";
 import { ShopUI } from "./shop-ui.js";
 import { ChipTune } from "./music.js";
+import {
+  readPersonalBests,
+  writePersonalBests,
+  recordPersonalBests,
+  createRunSummary,
+  recordRunMessage,
+} from "./run-summary.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -43,6 +50,8 @@ let mode = "solo"; // which start-screen tab: "solo" or "online"
 // You can look at it in the console (F12): type `game`. Changing it only
 // changes what YOU see; the referee keeps the real game, so no cheating!
 let game = null;
+let runSummary = createRunSummary();
+let personalBests = readPersonalBests(window.localStorage);
 
 const me = () => game?.robots[game.you];
 
@@ -60,6 +69,7 @@ const shop = new ShopUI({
   powerEl: $("power"),
   onBuy: (robot, id) => {
     connection?.send({ type: "buy", upgrade: id });
+    runSummary.upgradesBought++;
     music.effect("purchase");
     renderer.purchase(robot);
     setHudStatus("Upgrade purchased", "purchase");
@@ -278,6 +288,15 @@ function showTab(tab) {
 
 function showStartScreen() {
   const online = mode === "online";
+  const bestEl = $("solo-bests");
+  if (!online) {
+    const parts = personalBests.mostParts === null ? "No parts record yet" : `Best: ${personalBests.mostParts} parts collected`;
+    const rounds = personalBests.fewestRounds === null ? "No solo win yet" : `Fewest rounds in a win: ${personalBests.fewestRounds}`;
+    bestEl.textContent = `${rounds} · ${parts}`;
+    bestEl.hidden = false;
+  } else {
+    bestEl.hidden = true;
+  }
   $("tab-solo").classList.toggle("active", !online);
   $("tab-online").classList.toggle("active", online);
   // While you're in a room, leave it first before switching to solo.
@@ -433,6 +452,7 @@ function handleMessage(msg) {
 function onStart(msg) {
   const board = new Board(msg.level);
   renderer.setBoard(board);
+  runSummary = createRunSummary();
   const robots = msg.seats.map((seat, i) => {
     const robot = new Robot({ name: seat.name, color: seat.color, ...board.starts[i] });
     robot.isBot = !seat.human;
@@ -459,6 +479,7 @@ let wasOut = false;
 
 function onRound(msg) {
   game.round = msg.round;
+  runSummary.rounds = msg.round;
   applyRobots(msg.robots);
   applyPrivate(msg.you);
   renderer.activeRobot = null;
@@ -548,6 +569,11 @@ function showSandglass(secondsLeft) {
 function applyRobots(states) {
   states.forEach((s, i) => {
     const robot = game.robots[i];
+    if (i === game.you) {
+      if (Number.isInteger(s.lives) && Number.isInteger(robot.lives)) {
+        runSummary.livesUsed += Math.max(0, robot.lives - s.lives);
+      }
+    }
     Object.assign(robot, {
       x: s.x, y: s.y, dir: s.dir, damage: s.damage, lives: s.lives, out: s.out,
       destroyed: s.destroyed, power: s.power, nextCheckpoint: s.nextCheckpoint, armourUsed: s.armourUsed,
@@ -595,6 +621,7 @@ function onEvent(msg) {
   }
   if (event.type === "message") {
     log(event.text);
+    recordRunMessage(runSummary, event.text, me()?.name);
     const kind = feedbackKind(event.text);
     if (kind === "part") setHudStatus(event.text, "part");
     else if (kind === "damage") setHudStatus(event.text, "damage");
@@ -686,6 +713,9 @@ function onGameOver({ how, winner: winnerSeat, round }) {
   game.over = true;
   const robot = me();
   const winner = winnerSeat === null ? null : game.robots[winnerSeat];
+  runSummary.rounds = round;
+  runSummary.partsCollected = Math.max(0, Math.max(runSummary.partsCollected, robot.nextCheckpoint - 1));
+  runSummary.winnerOutcome = winner === robot ? "win" : winner ? "loss" : "draw";
   if (winner) music.effect("win");
   const rounds = `${round} round${round === 1 ? "" : "s"}`;
   let title;
@@ -710,13 +740,59 @@ function onGameOver({ how, winner: winnerSeat, round }) {
   }
   $("game-over-title").textContent = title;
   $("game-over-text").textContent = text;
-  $("play-again").textContent = game.online ? "Back to the lobby" : "Play again";
+  renderRunSummary(runSummary);
+  if (!game.online) {
+    const before = personalBests;
+    personalBests = recordPersonalBests(personalBests, runSummary, true);
+    if (JSON.stringify(before) !== JSON.stringify(personalBests)) {
+      writePersonalBests(window.localStorage, personalBests);
+    }
+  }
+  renderPersonalBests(runSummary);
+  $("play-again").textContent = game.online ? "Rematch · Back to lobby" : "Rematch";
   gameOverEl.hidden = false;
   hideScrapChoice();
   ui.setEnabled(false);
   shop.setEnabled(false);
   startCountdown(null);
   setHudStatus(winner === robot ? "Victory · run complete" : "Game over", winner === robot ? "win" : "damage");
+}
+
+function renderRunSummary(summary) {
+  const rows = [
+    ["Rounds", summary.rounds],
+    ["Parts collected", summary.partsCollected],
+    ["Damage taken", summary.damageTaken],
+    ["Upgrades bought", summary.upgradesBought],
+    ["Pushes", summary.pushes],
+    ["Lives used", summary.livesUsed],
+    ["Outcome", summary.winnerOutcome === "win" ? "You won" : summary.winnerOutcome === "loss" ? "Opponent won" : "No winner"],
+  ];
+  $("run-summary").replaceChildren(...rows.map(([label, value]) => {
+    const row = document.createElement("div");
+    const dt = document.createElement("dt");
+    const dd = document.createElement("dd");
+    dt.textContent = label;
+    dd.textContent = String(value);
+    row.append(dt, dd);
+    return row;
+  }));
+}
+
+function renderPersonalBests() {
+  const el = $("personal-bests");
+  if (game?.online) {
+    el.hidden = true;
+    return;
+  }
+  const rounds = personalBests.fewestRounds === null
+    ? "no solo win yet"
+    : `fewest solo win: ${personalBests.fewestRounds} rounds`;
+  const parts = personalBests.mostParts === null
+    ? "no parts record yet"
+    : `most parts: ${personalBests.mostParts}`;
+  el.textContent = `Personal bests · ${rounds} · ${parts}`;
+  el.hidden = false;
 }
 
 $("play-again").addEventListener("click", () => {
