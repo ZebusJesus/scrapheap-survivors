@@ -63,6 +63,7 @@ export const ACID_DAMAGE = 1;     // acid with no upgrades left to eat
 export const POWER_PER_ROUND = 1;
 export const POWER_PER_CHARGE = 1; // extra, for ending a register on a charger
 export const SHOP_OFFERS = 3;      // upgrades offered to each robot per round
+export const REPAIR_KIT_FROM = 4;  // a Repair Kit only works once a robot has this much damage
 export const MIRROR_BOUNCES = 2;   // lasers a Hubcap Mirror bounces back before it cracks
 
 // Size of one board square, in canvas pixels.
