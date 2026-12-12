@@ -16,7 +16,7 @@
 //
 // `value` is how much a Hard bot wants each one (higher = buy sooner).
 
-import { SHOP_OFFERS, MIRROR_BOUNCES } from "./constants.js";
+import { SHOP_OFFERS, MIRROR_BOUNCES, REPAIR_KIT_FROM } from "./constants.js";
 import { shuffle } from "./deck.js";
 
 export const UPGRADES = {
@@ -31,7 +31,7 @@ export const UPGRADES = {
   },
   repairKit: {
     name: "Repair Kit", kind: "Defence", cost: 3, icon: "🔧", value: 7,
-    text: "Repair 1 extra damage at the end of every round.",
+    text: `When you have ${REPAIR_KIT_FROM}+ damage, repair 1 extra at the end of the round.`,
   },
   prism: {
     name: "Busted Headlight Prism", kind: "Defence", cost: 3, icon: "🔆", value: 7,

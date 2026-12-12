@@ -9,7 +9,7 @@
 // This keeps the rules here easy to read, top to bottom, with no timers or
 // animation code mixed in.
 
-import { REGISTER_COUNT, POWER_PER_CHARGE, STATION_REPAIR, SHUTDOWN_REPAIR, uTurn } from "./constants.js";
+import { REGISTER_COUNT, POWER_PER_CHARGE, STATION_REPAIR, SHUTDOWN_REPAIR, REPAIR_KIT_FROM, uTurn } from "./constants.js";
 import { cardInfo } from "./deck.js";
 import { moveOneSquare, rotateRobot, checkCheckpoint, respawnRobot } from "./robot.js";
 import { runBoardElements } from "./elements.js";
@@ -131,7 +131,8 @@ function* playCard(robot, board, robots, card) {
 // Clean up at the end of a round. Returns log messages.
 //   1. Repairs. A robot that shut down this round repairs 2 damage. Standing
 //      on a repair station repairs 1, and so does standing on a part's
-//      square. A Repair Kit repairs 1 more, wherever the robot is.
+//      square. A Repair Kit repairs 1 more, wherever the robot is, but only
+//      while the robot is badly hurt (REPAIR_KIT_FROM damage or more).
 //   2. Destroyed robots lose a life, then are rebuilt (or are out of the game).
 //   3. Cards go back to the deck, EXCEPT cards in locked registers, which
 //      stay put for next round.
@@ -157,7 +158,7 @@ export function endOfRound(game) {
       robot.damage--;
       messages.push(`${robot.name} patches itself up with scrap from the part pile (−1 damage).`);
     }
-    if (robot.damage > 0 && robot.has("repairKit")) {
+    if (robot.damage >= REPAIR_KIT_FROM && robot.has("repairKit")) {
       robot.damage--;
       messages.push(`${robot.name}'s Repair Kit fixes 1 damage.`);
     }

@@ -157,3 +157,15 @@ test("Scrap Armour blocks 1 damage once a round, not every register", () => {
   play(game, 0);
   assert.equal(target.damage, 1, "fresh block next round");
 });
+
+test("a Repair Kit only works once a robot is badly hurt (4+ damage)", () => {
+  const game = setup([{ x: 2, y: 2 }]);
+  const [robot] = game.robots;
+  robot.upgrades.add("repairKit");
+  robot.damage = 3;
+  endOfRound(game);
+  assert.equal(robot.damage, 3);
+  robot.damage = 4;
+  endOfRound(game);
+  assert.equal(robot.damage, 3);
+});

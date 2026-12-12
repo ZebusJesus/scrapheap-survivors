@@ -134,7 +134,7 @@ Everything you've bought is listed under **Your upgrades** in the Junk Shop pane
 |---|---|---|---|
 | 🛡️ Scrap Armour | Defence | ⚡4 | Ignore the first point of damage each round |
 | 🧲 Magnet Boots | Defence | ⚡3 | Other robots can't push you |
-| 🔧 Repair Kit | Defence | ⚡3 | Repair 1 extra damage every round |
+| 🔧 Repair Kit | Defence | ⚡3 | When you have 4 or more damage, repair 1 extra at the end of the round |
 | 🔆 Busted Headlight Prism | Defence | ⚡3 | The first laser that hits you each round bends 90° to the right and carries on (it can hit someone else). It doesn't hurt you |
 | 🪞 Hubcap Mirror | Defence | ⚡3 | The next 2 lasers that hit you bounce straight back at whoever fired them, then it cracks and falls off (a wall laser's bounce is wasted). The number on your robot shows bounces left |
 | 🩹 Duct Tape | Defence | ⚡1 | The first time you'd fall apart from damage, you hold together on 9 instead. Then it's used up. Doesn't help with sludge or the edge |
