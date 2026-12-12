@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LEVELS, MAP_SIZES, MAP_DIFFICULTIES } from "../js/levels.js";
-import { generateLevel, isPlayable } from "../js/mapgen.js";
+import { generateLevel, isPlayable, partInCorner } from "../js/mapgen.js";
 import { startFairness, MAX_START_SPREAD } from "../js/fairness.js";
 import { Board } from "../js/board.js";
 
@@ -76,4 +76,26 @@ test("Normal and Hard random yards have fair starting spots", () => {
       }
     }
   }
+});
+
+// Robots jam up on a part boxed into a corner: the one on it can only be
+// shoved out two ways, so everyone else just keeps bumping into it.
+test("no part sits in a corner of junk walls or the yard's edge", () => {
+  for (const level of LEVELS) assert.equal(partInCorner(level), 0, `${level.name} part ${partInCorner(level)}`);
+  for (const size of Object.keys(MAP_SIZES)) {
+    for (const difficulty of Object.keys(MAP_DIFFICULTIES)) {
+      for (let seed = 1; seed <= 50; seed++) {
+        const level = generateLevel(size, seed, difficulty);
+        assert.equal(partInCorner(level), 0, `${size} ${difficulty} #${seed}`);
+      }
+    }
+  }
+});
+
+test("partInCorner spots a part with walls on two neighbouring sides", () => {
+  const level = { map: ["...", ".1.", "..."], starts: [], walls: [{ x: 1, y: 1, side: "N" }, { x: 1, y: 1, side: "E" }] };
+  assert.equal(partInCorner(level), 1);
+  level.walls = [{ x: 1, y: 1, side: "N" }, { x: 1, y: 1, side: "S" }]; // a corridor is fine
+  assert.equal(partInCorner(level), 0);
+  assert.equal(partInCorner({ map: ["1..", "...", "..."], starts: [], walls: [] }), 1); // corner of the yard
 });
