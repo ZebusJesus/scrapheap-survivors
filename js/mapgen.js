@@ -11,7 +11,8 @@
 //      acid, and on Hard also crushers, oil slicks, teleporters and an
 //      extra laser
 // Then it CHECKS the result: every robot must be able to drive to every part
-// without hovering over sludge. If not, it throws the yard away and tries
+// without hovering over sludge, and no part may be tucked into a corner (see
+// partInCorner). If not, it throws the yard away and tries
 // again. "Generate, then test" is much simpler than trying to make a
 // generator that's never wrong.
 //
@@ -40,7 +41,7 @@ export function generateLevel(sizeId, seed = randomSeed(), difficulty = "easy") 
     const level = buildYard(size, rand, hazards);
     // Move the four starting spots to where the race to part 1 is fair.
     level.starts = pickFairStarts(level) ?? level.starts;
-    if (isPlayable(level) && isFair(level)) {
+    if (isPlayable(level) && isFair(level) && !partInCorner(level)) {
       return { ...level, id: "random", name: `Random junkyard #${seed}`, size: sizeId, seed, difficulty: hazards };
     }
   }
@@ -81,6 +82,7 @@ function buildYard(size, rand, difficulty) {
     for (let t = 0; t < 40; t++) {
       const c = randomFree();
       if (!c || c.y > h - 4) continue; // not right next to the start
+      if ((c.x === 0 || c.x === w - 1) && (c.y === 0 || c.y === h - 1)) continue; // not in a corner of the yard
       if (n === 1 && c.y < h / 3) continue; // the first part is a warm-up
       const score = parts.length === 0 ? rand() : Math.min(...parts.map((p) => Math.abs(p.x - c.x) + Math.abs(p.y - c.y)));
       if (score > bestScore) {
@@ -153,8 +155,17 @@ function buildYard(size, rand, difficulty) {
   }
 
   // 5. Junk walls: short straight piles, 1-3 squares long.
+  // A wall never closes off two neighbouring sides of a part (see
+  // partInCorner): robots would jam up in the corner.
   const walls = [];
   const wallSet = new Set();
+  const closed = (x, y, d) => {
+    const nx = x + DX[d];
+    const ny = y + DY[d];
+    if (nx < 0 || ny < 0 || nx >= w || ny >= h) return true;
+    return wallSet.has(`${x},${y},${d}`) || wallSet.has(`${nx},${ny},${(d + 2) % 4}`);
+  };
+  const corners = (x, y) => parts.some((p) => p.x === x && p.y === y) && [0, 1, 2, 3].some((d) => closed(x, y, d) && closed(x, y, (d + 1) % 4));
   for (let i = 0; i < Math.round(area / 14); i++) {
     const side = int(4);
     const length = 1 + int(3);
@@ -169,6 +180,11 @@ function buildYard(size, rand, difficulty) {
       const k = `${x},${y},${side}`;
       if (wallSet.has(k)) continue;
       wallSet.add(k);
+      // Undo it if it boxes a part into a corner, on either side of the wall.
+      if (corners(x, y) || corners(nx, ny)) {
+        wallSet.delete(k);
+        continue;
+      }
       walls.push({ x, y, side: SIDES[side] });
     }
   }
@@ -320,4 +336,20 @@ export function isPlayable(level) {
     }
   }
   return true;
+}
+
+// Is any part tucked into a corner, with junk, a tesla coil or the edge of
+// the yard on two sides next to each other? Robots jam up there: the one on
+// the part can only be shoved out two ways, so everyone behind just keeps
+// bumping into it. A part between two walls (a corridor) is fine, because
+// robots can still be pushed straight through.
+export function partInCorner(level) {
+  const board = new Board(level);
+  const closed = (x, y, d) => !board.isOnBoard(x + DX[d], y + DY[d]) || board.isBlocked(x, y, d);
+  for (let n = 1; n <= board.checkpointCount; n++) {
+    const p = board.checkpoints[n];
+    if (!p) continue;
+    if ([0, 1, 2, 3].some((d) => closed(p.x, p.y, d) && closed(p.x, p.y, (d + 1) % 4))) return n;
+  }
+  return 0;
 }

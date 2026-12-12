@@ -22,6 +22,9 @@
 //
 // Walls (junk piles) sit on the EDGE of a square. { x, y, side } puts one on
 // that side of square (x, y). side is "N", "E", "S" or "W".
+// Never box a part into a corner (walls, a tesla coil or the yard's edge on
+// two neighbouring sides): robots jam up there because the one on the part
+// can't be shoved out of the way (test/map-difficulty.test.js checks this).
 //
 // Lasers: { x, y, fires } is a busted security laser in square (x, y) that
 // fires in direction `fires` until it hits junk or a robot.
@@ -120,7 +123,6 @@ export const LEVELS = [
       "..............",
     ],
     walls: [
-      { x: 4, y: 9, side: "E" },
       { x: 4, y: 9, side: "N" },
       { x: 7, y: 6, side: "E" },
       { x: 7, y: 4, side: "E" },
@@ -164,8 +166,6 @@ export const LEVELS = [
     walls: [
       { x: 6, y: 7, side: "E" },
       { x: 1, y: 1, side: "E" },
-      { x: 12, y: 1, side: "W" },
-      { x: 12, y: 1, side: "S" },
       { x: 12, y: 1, side: "S" },
     ],
     lasers: [
@@ -334,7 +334,6 @@ export const LEVELS = [
       { x: 6, y: 11, side: "E" },
       { x: 8, y: 11, side: "S" },
       { x: 9, y: 11, side: "S" },
-      { x: 5, y: 12, side: "E" },
       { x: 5, y: 12, side: "S" },
       { x: 15, y: 2, side: "N" },
       { x: 12, y: 11, side: "N" },
@@ -383,7 +382,6 @@ export const LEVELS = [
       { x: 13, y: 11, side: "N" },
       { x: 2, y: 11, side: "S" },
       { x: 2, y: 2, side: "E" },
-      { x: 13, y: 11, side: "W" },
     ],
     lasers: [
       { x: 17, y: 6, fires: "W" },
@@ -569,7 +567,6 @@ export const LEVELS = [
       { x: 8, y: 10, side: "S" },
       { x: 17, y: 4, side: "S" },
       { x: 18, y: 4, side: "S" },
-      { x: 17, y: 4, side: "W" },
       { x: 3, y: 17, side: "N" },
       { x: 7, y: 11, side: "E" },
       { x: 7, y: 13, side: "E" },
@@ -622,7 +619,6 @@ export const LEVELS = [
     ],
     walls: [
       { x: 10, y: 10, side: "N" },
-      { x: 10, y: 10, side: "W" },
       { x: 4, y: 15, side: "N" },
       { x: 18, y: 15, side: "N" },
       { x: 1, y: 1, side: "E" },
